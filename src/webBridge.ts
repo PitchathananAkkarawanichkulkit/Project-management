@@ -1,5 +1,6 @@
 import type { VoxPilotBridge } from '../electron/preload';
 import type { ImportedFilePayload, LiveSyncEvent, ShareInfo } from '../shared/types';
+import { createBrowserLocalBridge } from './browserLocalBridge';
 
 function isReadOnlySession(): boolean {
   if (typeof window === 'undefined') return false;
@@ -51,7 +52,6 @@ function triggerDownload(blob: Blob, fileName: string): void {
 function openPrintWindow(html: string, fallbackFileName: string): void {
   const win = window.open('', '_blank', 'width=960,height=800');
   if (!win) {
-    // Popup blocked: download printable HTML so user can open & print to PDF
     triggerDownload(
       new Blob([html], { type: 'text/html;charset=utf-8' }),
       `${sanitizeFileName(fallbackFileName)}.html`
@@ -91,7 +91,6 @@ function pickFilesFromBrowser(accept: string, multiple: boolean): Promise<File[]
     };
 
     const onWindowFocus = () => {
-      // Fallback when browser does not emit the 'cancel' event
       window.setTimeout(() => {
         if (!settled) {
           finish(input.files ? Array.from(input.files) : []);
@@ -111,7 +110,7 @@ function pickFilesFromBrowser(accept: string, multiple: boolean): Promise<File[]
   });
 }
 
-export function createWebBridge(): VoxPilotBridge {
+function createRemoteApiBridge(): VoxPilotBridge {
   return {
     projects: {
       list: () => apiJson('/api/projects'),
@@ -357,6 +356,107 @@ export function createWebBridge(): VoxPilotBridge {
         };
         return () => {
           es.close();
+        };
+      },
+    },
+  };
+}
+
+/**
+ * Smart Web Bridge:
+ * - Auto-detects our Node.js + SQLite API server via GET /api/health
+ * - If deployed to static hosting (such as Vercel, Netlify, GitHub Pages) where /api/* returns 404,
+ *   seamlessly falls back to full Browser Standalone Mode (localStorage + client-side Excel/AI/PDF).
+ */
+export function createWebBridge(): VoxPilotBridge {
+  const remote = createRemoteApiBridge();
+  const local = createBrowserLocalBridge({
+    sanitizeFileName,
+    triggerDownload,
+    openPrintWindow,
+    pickFilesFromBrowser,
+  });
+
+  let detectionPromise: Promise<VoxPilotBridge> | null = null;
+  const resolveBridge = (): Promise<VoxPilotBridge> => {
+    if (!detectionPromise) {
+      detectionPromise = (async () => {
+        try {
+          const controller = new AbortController();
+          const timer = window.setTimeout(() => controller.abort(), 2500);
+          const res = await fetch('/api/health', { signal: controller.signal });
+          window.clearTimeout(timer);
+          if (res.ok) {
+            const ct = res.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+              const data = (await res.json()) as { ok?: boolean };
+              if (data?.ok) return remote;
+            }
+          }
+        } catch {
+          // No Node.js API server reachable -> use Browser Standalone Mode
+        }
+        return local;
+      })();
+    }
+    return detectionPromise;
+  };
+
+  return {
+    projects: {
+      list: () => resolveBridge().then((b) => b.projects.list()),
+      getBundle: (id) => resolveBridge().then((b) => b.projects.getBundle(id)),
+      create: (input) => resolveBridge().then((b) => b.projects.create(input)),
+      update: (input) => resolveBridge().then((b) => b.projects.update(input)),
+      delete: (id) => resolveBridge().then((b) => b.projects.delete(id)),
+      exportReport: (p) => resolveBridge().then((b) => b.projects.exportReport(p)),
+      exportExcel: (id) => resolveBridge().then((b) => b.projects.exportExcel(id)),
+    },
+    tasks: {
+      create: (input) => resolveBridge().then((b) => b.tasks.create(input)),
+      update: (input) => resolveBridge().then((b) => b.tasks.update(input)),
+      delete: (id) => resolveBridge().then((b) => b.tasks.delete(id)),
+    },
+    docs: {
+      create: (input) => resolveBridge().then((b) => b.docs.create(input)),
+      update: (input) => resolveBridge().then((b) => b.docs.update(input)),
+      delete: (id) => resolveBridge().then((b) => b.docs.delete(id)),
+      importMarkdown: () => resolveBridge().then((b) => b.docs.importMarkdown()),
+      pickAndImportFiles: () => resolveBridge().then((b) => b.docs.pickAndImportFiles()),
+      parseDroppedFile: (p) => resolveBridge().then((b) => b.docs.parseDroppedFile(p)),
+      analyzeAndPlan: (p) => resolveBridge().then((b) => b.docs.analyzeAndPlan(p)),
+      applyPlan: (input) => resolveBridge().then((b) => b.docs.applyPlan(input)),
+      exportMarkdown: (p) => resolveBridge().then((b) => b.docs.exportMarkdown(p)),
+      exportPdf: (p) => resolveBridge().then((b) => b.docs.exportPdf(p)),
+    },
+    guidelines: {
+      toggle: (id, c) => resolveBridge().then((b) => b.guidelines.toggle(id, c)),
+    },
+    ai: {
+      ask: (input) => resolveBridge().then((b) => b.ai.ask(input)),
+      clear: (id) => resolveBridge().then((b) => b.ai.clear(id)),
+    },
+    settings: {
+      get: () => resolveBridge().then((b) => b.settings.get()),
+      save: (p) => resolveBridge().then((b) => b.settings.save(p)),
+    },
+    db: {
+      getInfo: () => resolveBridge().then((b) => b.db.getInfo()),
+      backup: () => resolveBridge().then((b) => b.db.backup()),
+      restore: () => resolveBridge().then((b) => b.db.restore()),
+    },
+    share: {
+      getInfo: () => resolveBridge().then((b) => b.share.getInfo()),
+      subscribeEvents: (onEvent) => {
+        let active = true;
+        let innerUnsub: (() => void) | null = null;
+        void resolveBridge().then((b) => {
+          if (!active || !b.share.subscribeEvents) return;
+          innerUnsub = b.share.subscribeEvents(onEvent);
+        });
+        return () => {
+          active = false;
+          innerUnsub?.();
         };
       },
     },
