@@ -119,7 +119,13 @@ async function readJsonBody<T>(req: IncomingMessage): Promise<T> {
   const buf = await readRawBody(req);
   const text = buf.toString('utf-8').trim();
   if (!text) return {} as T;
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    const err = new Error('Invalid JSON request body') as Error & { statusCode?: number };
+    err.statusCode = 400;
+    throw err;
+  }
 }
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
@@ -232,7 +238,12 @@ export async function startWebServer(options?: {
     try {
       const method = req.method ?? 'GET';
       const urlObj = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
-      const pathname = decodeURIComponent(urlObj.pathname);
+      let pathname = '/';
+      try {
+        pathname = decodeURIComponent(urlObj.pathname);
+      } catch {
+        return sendJson(res, 400, { error: 'Malformed URL path' });
+      }
 
       // CORS headers for dev proxy / cross-origin calls
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -384,10 +395,12 @@ export async function startWebServer(options?: {
           const bundle = db.getProjectBundle(projectExcelMatch[1]);
           if (!bundle) return sendJson(res, 404, { error: 'Project not found' });
           const { buffer, fileName } = buildProjectExcelBuffer(bundle);
+          const asciiFileName =
+            fileName.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_') || 'project-tasks.xlsx';
           res.writeHead(200, {
             'Content-Type':
               'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition': `attachment; filename="${fileName}"`,
+            'Content-Disposition': `attachment; filename="${asciiFileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
             'Content-Length': buffer.length,
           });
           res.end(buffer);
@@ -680,9 +693,13 @@ ${tasksMd || '-'}
       });
       res.end(content);
     } catch (err) {
+      const statusCode =
+        typeof (err as { statusCode?: unknown })?.statusCode === 'number'
+          ? (err as { statusCode: number }).statusCode
+          : 500;
       const message = err instanceof Error ? err.message : String(err);
       if (!res.headersSent) {
-        sendJson(res, 500, { error: message });
+        sendJson(res, statusCode, { error: message });
       }
     }
   });

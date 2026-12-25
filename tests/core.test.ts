@@ -527,6 +527,30 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
       });
       expect(blockedRes.status).toBe(403);
 
+      // Thai project code Excel export must NOT crash HTTP Content-Disposition header
+      const thaiPrjRes = await fetch(`${base}/api/projects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'โครงการทดสอบส่งออก',
+          code: 'โครงการ-01',
+          category: 'general',
+        }),
+      });
+      expect(thaiPrjRes.status).toBe(201);
+      const thaiBundle = (await thaiPrjRes.json()) as { project: { id: string } };
+      const thaiExcelRes = await fetch(`${base}/api/projects/${thaiBundle.project.id}/export-xlsx`);
+      expect(thaiExcelRes.status).toBe(200);
+      expect(thaiExcelRes.headers.get('content-disposition')).toContain("filename*=UTF-8''");
+
+      // Invalid JSON body must return 400 instead of 500
+      const badJsonRes = await fetch(`${base}/api/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{invalid-json',
+      });
+      expect(badJsonRes.status).toBe(400);
+
       // SQLite binary backup
       const backupRes = await fetch(`${base}/api/db/backup`);
       expect(backupRes.status).toBe(200);

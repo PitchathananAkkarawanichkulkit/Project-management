@@ -159,6 +159,7 @@ export function App() {
   const [showManagePhasesModal, setShowManagePhasesModal] = useState(false);
   const [docToAnalyze, setDocToAnalyze] = useState<DocumentItem | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const flashToast = (msg: string) => {
     setGlobalToast(msg);
@@ -166,28 +167,34 @@ export function App() {
   };
 
   const loadAll = useCallback(async (preferredProjectId?: string | null) => {
-    const [list, loadedSettings, dbInfo] = await Promise.all([
-      window.voxpilot.projects.list(),
-      window.voxpilot.settings.get(),
-      window.voxpilot.db.getInfo(),
-    ]);
-    setProjects(list);
-    setSettings(loadedSettings);
-    setDbPath(dbInfo.dbPath);
+    setLoadError(null);
+    try {
+      const [list, loadedSettings, dbInfo] = await Promise.all([
+        window.voxpilot.projects.list(),
+        window.voxpilot.settings.get(),
+        window.voxpilot.db.getInfo(),
+      ]);
+      setProjects(list);
+      setSettings(loadedSettings);
+      setDbPath(dbInfo.dbPath);
 
-    const targetId =
-      preferredProjectId && list.some((p) => p.id === preferredProjectId)
-        ? preferredProjectId
-        : list[0]?.id ?? null;
+      const targetId =
+        preferredProjectId && list.some((p) => p.id === preferredProjectId)
+          ? preferredProjectId
+          : list[0]?.id ?? null;
 
-    setSelectedProjectId(targetId);
-    if (targetId) {
-      const detail = await window.voxpilot.projects.getBundle(targetId);
-      setBundle(detail);
-    } else {
-      setBundle(null);
+      setSelectedProjectId(targetId);
+      if (targetId) {
+        const detail = await window.voxpilot.projects.getBundle(targetId);
+        setBundle(detail);
+      } else {
+        setBundle(null);
+      }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
   const refreshCurrent = useCallback(
@@ -253,6 +260,7 @@ export function App() {
       plan: DocumentAnalysisPlan;
     }
   ) => {
+    if (guardReadOnly()) return;
     const created = await window.voxpilot.projects.create(input);
     if (importedBootstrap) {
       for (const f of importedBootstrap.files) {
@@ -344,6 +352,7 @@ export function App() {
   };
 
   const handleDeleteProject = async (projectId: string) => {
+    if (guardReadOnly()) return;
     const confirmed = window.confirm(
       'ยืนยันลบโปรเจ็คนี้พร้อมงานและเอกสารทั้งหมดใน SQLite หรือไม่?'
     );
@@ -400,16 +409,19 @@ export function App() {
   };
 
   const handleUpdateDoc = async (input: UpdateDocInput) => {
+    if (guardReadOnly()) return;
     await window.voxpilot.docs.update(input);
     await refreshCurrent();
   };
 
   const handleDeleteDoc = async (docId: string) => {
+    if (guardReadOnly()) return;
     await window.voxpilot.docs.delete(docId);
     await refreshCurrent();
   };
 
   const handleToggleGuideline = async (id: string, isCompleted: boolean) => {
+    if (guardReadOnly()) return;
     await window.voxpilot.guidelines.toggle(id, isCompleted);
     await refreshCurrent();
   };
@@ -433,7 +445,7 @@ export function App() {
   };
 
   const handleClearAi = async () => {
-    if (!selectedProjectId) return;
+    if (!selectedProjectId || guardReadOnly()) return;
     await window.voxpilot.ai.clear(selectedProjectId);
     await refreshCurrent();
   };
@@ -481,6 +493,7 @@ export function App() {
   };
 
   const handleSaveSettings = async (partial: Partial<AppSettings>) => {
+    if (guardReadOnly()) return;
     const updated = await window.voxpilot.settings.save(partial);
     setSettings(updated);
   };
@@ -1145,6 +1158,24 @@ export function App() {
           {loading ? (
             <div className="flex h-full items-center justify-center text-sm text-slate-400">
               {tr(lang, 'กำลังโหลดฐานข้อมูล SQLite...', 'Loading SQLite database...')}
+            </div>
+          ) : loadError ? (
+            <div className="soft-card flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+              <AlertTriangle className="h-10 w-10 text-[#FF6B6B]" />
+              <h2 className="text-base font-bold text-[#232B42]">
+                {tr(lang, 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ฐานข้อมูลได้', 'Unable to connect to server')}
+              </h2>
+              <p className="max-w-md text-xs text-slate-500">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  void loadAll(selectedProjectId);
+                }}
+                className="rounded-full bg-[#4F81FF] px-5 py-2 text-xs font-semibold text-white hover:bg-[#3B6DF0] transition"
+              >
+                {tr(lang, 'ลองเชื่อมต่อใหม่', 'Retry Connection')}
+              </button>
             </div>
           ) : activeTab === 'portfolio' ? (
             <PortfolioTab

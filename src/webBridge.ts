@@ -156,8 +156,11 @@ export function createWebBridge(): VoxPilotBridge {
         if (!res.ok) throw new Error(`Excel export failed (${res.status})`);
         const blob = await res.blob();
         const disp = res.headers.get('Content-Disposition') || '';
-        const match = disp.match(/filename="([^"]+)"/i);
-        const fileName = match?.[1] || `project-tasks-${new Date().toISOString().slice(0, 10)}.xlsx`;
+        const utf8Match = disp.match(/filename\*=UTF-8''([^;\s]+)/i);
+        const asciiMatch = disp.match(/filename="([^"]+)"/i);
+        const fileName = utf8Match?.[1]
+          ? decodeURIComponent(utf8Match[1])
+          : asciiMatch?.[1] || `project-tasks-${new Date().toISOString().slice(0, 10)}.xlsx`;
         triggerDownload(blob, fileName);
         return { saved: true, filePath: fileName };
       },
