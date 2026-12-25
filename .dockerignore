@@ -1,0 +1,10 @@
+node_modules
+release
+dist
+dist-electron
+dist-server
+data
+.git
+*.sqlite
+*.log
+Start-WebApp.bat

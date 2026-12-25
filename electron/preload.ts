@@ -1,0 +1,139 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type {
+  AiRequestInput,
+  AiResponseOutput,
+  ApplyDocumentPlanInput,
+  ApplyDocumentPlanResult,
+  AppSettings,
+  CreateDocInput,
+  CreateProjectInput,
+  CreateTaskInput,
+  DocumentAnalysisPlan,
+  DocumentItem,
+  GuidelineItem,
+  ImportedFilePayload,
+  LiveSyncEvent,
+  ProjectDetailBundle,
+  ProjectWithStats,
+  ShareInfo,
+  Task,
+  UpdateDocInput,
+  UpdateProjectInput,
+  UpdateTaskInput,
+} from '../shared/types';
+
+export interface VoxPilotBridge {
+  projects: {
+    list: () => Promise<ProjectWithStats[]>;
+    getBundle: (projectId: string) => Promise<ProjectDetailBundle | null>;
+    create: (input: CreateProjectInput) => Promise<ProjectDetailBundle>;
+    update: (input: UpdateProjectInput) => Promise<ProjectWithStats | null>;
+    delete: (projectId: string) => Promise<boolean>;
+    exportReport: (payload: {
+      projectId: string;
+      format: 'pdf' | 'html';
+    }) => Promise<{ saved: boolean; filePath?: string }>;
+    exportExcel: (projectId: string) => Promise<{ saved: boolean; filePath?: string }>;
+  };
+  tasks: {
+    create: (input: CreateTaskInput) => Promise<Task>;
+    update: (input: UpdateTaskInput) => Promise<Task | null>;
+    delete: (taskId: string) => Promise<boolean>;
+  };
+  docs: {
+    create: (input: CreateDocInput) => Promise<DocumentItem>;
+    update: (input: UpdateDocInput) => Promise<DocumentItem | null>;
+    delete: (docId: string) => Promise<boolean>;
+    importMarkdown: () => Promise<{ title: string; content: string; filePath: string } | null>;
+    pickAndImportFiles: () => Promise<ImportedFilePayload[]>;
+    parseDroppedFile: (payload: {
+      fileName: string;
+      bytes: number[];
+    }) => Promise<ImportedFilePayload>;
+    analyzeAndPlan: (payload: {
+      projectId?: string | null;
+      docs: Array<{ title: string; content: string }>;
+    }) => Promise<DocumentAnalysisPlan>;
+    applyPlan: (input: ApplyDocumentPlanInput) => Promise<ApplyDocumentPlanResult>;
+    exportMarkdown: (payload: {
+      title: string;
+      content: string;
+    }) => Promise<{ saved: boolean; filePath?: string }>;
+    exportPdf: (payload: {
+      title: string;
+      content: string;
+      projectName: string;
+    }) => Promise<{ saved: boolean; filePath?: string }>;
+  };
+  guidelines: {
+    toggle: (id: string, isCompleted: boolean) => Promise<GuidelineItem | null>;
+  };
+  ai: {
+    ask: (input: AiRequestInput) => Promise<AiResponseOutput>;
+    clear: (projectId: string) => Promise<boolean>;
+  };
+  settings: {
+    get: () => Promise<AppSettings>;
+    save: (partial: Partial<AppSettings>) => Promise<AppSettings>;
+  };
+  db: {
+    getInfo: () => Promise<{ dbPath: string }>;
+    backup: () => Promise<{ saved: boolean; filePath?: string }>;
+    restore: () => Promise<{ restored: boolean; filePath?: string }>;
+  };
+  share: {
+    getInfo: () => Promise<ShareInfo>;
+    subscribeEvents?: (onEvent: (event: LiveSyncEvent) => void) => () => void;
+  };
+}
+
+const api: VoxPilotBridge = {
+  projects: {
+    list: () => ipcRenderer.invoke('projects:list'),
+    getBundle: (projectId) => ipcRenderer.invoke('projects:getBundle', projectId),
+    create: (input) => ipcRenderer.invoke('projects:create', input),
+    update: (input) => ipcRenderer.invoke('projects:update', input),
+    delete: (projectId) => ipcRenderer.invoke('projects:delete', projectId),
+    exportReport: (payload) => ipcRenderer.invoke('projects:exportReport', payload),
+    exportExcel: (projectId) => ipcRenderer.invoke('projects:exportExcel', projectId),
+  },
+  tasks: {
+    create: (input) => ipcRenderer.invoke('tasks:create', input),
+    update: (input) => ipcRenderer.invoke('tasks:update', input),
+    delete: (taskId) => ipcRenderer.invoke('tasks:delete', taskId),
+  },
+  docs: {
+    create: (input) => ipcRenderer.invoke('docs:create', input),
+    update: (input) => ipcRenderer.invoke('docs:update', input),
+    delete: (docId) => ipcRenderer.invoke('docs:delete', docId),
+    importMarkdown: () => ipcRenderer.invoke('docs:importMarkdown'),
+    pickAndImportFiles: () => ipcRenderer.invoke('docs:pickAndImportFiles'),
+    parseDroppedFile: (payload) => ipcRenderer.invoke('docs:parseDroppedFile', payload),
+    analyzeAndPlan: (payload) => ipcRenderer.invoke('docs:analyzeAndPlan', payload),
+    applyPlan: (input) => ipcRenderer.invoke('docs:applyPlan', input),
+    exportMarkdown: (payload) => ipcRenderer.invoke('docs:exportMarkdown', payload),
+    exportPdf: (payload) => ipcRenderer.invoke('docs:exportPdf', payload),
+  },
+  guidelines: {
+    toggle: (id, isCompleted) =>
+      ipcRenderer.invoke('guidelines:toggle', { id, isCompleted }),
+  },
+  ai: {
+    ask: (input) => ipcRenderer.invoke('ai:ask', input),
+    clear: (projectId) => ipcRenderer.invoke('ai:clear', projectId),
+  },
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    save: (partial) => ipcRenderer.invoke('settings:save', partial),
+  },
+  db: {
+    getInfo: () => ipcRenderer.invoke('db:getInfo'),
+    backup: () => ipcRenderer.invoke('db:backup'),
+    restore: () => ipcRenderer.invoke('db:restore'),
+  },
+  share: {
+    getInfo: () => ipcRenderer.invoke('share:getInfo'),
+  },
+};
+
+contextBridge.exposeInMainWorld('voxpilot', api);

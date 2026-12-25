@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build outputs & desktop installers (>100MB binaries)
+dist/
+dist-electron/
+dist-server/
+release/
+
+# Local SQLite database & user data
+data/
+*.sqlite
+*.sqlite-journal
+*.db
+
+# Logs & local environment
+*.log
+.env
+.env.local
+.DS_Store
+Thumbs.db
