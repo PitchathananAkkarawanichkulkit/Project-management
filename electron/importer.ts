@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import mammoth from 'mammoth';
 import * as XLSX from 'xlsx';
+import { normalizeGeminiModel } from './ai';
 import type {
   AppSettings,
   DocCategory,
@@ -629,7 +630,7 @@ export async function analyzeDocumentsAndBuildPlan(
 
   try {
     if (useGemini) {
-      modelUsed = settings.geminiModel.trim() || 'gemini-2.5-flash';
+      modelUsed = normalizeGeminiModel(settings.geminiModel);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         modelUsed
       )}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;

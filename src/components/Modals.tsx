@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { PHASES, PROJECT_CATEGORIES } from '@shared/templates';
 import { localizeCategory, localizePhase, tr } from '@shared/i18n';
+import { normalizeGeminiModel } from '../../electron/ai';
 import type {
   AiProvider,
   AppLanguage,
@@ -456,8 +457,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onSave(form);
-    setMessage('บันทึกการตั้งค่า AI ลงฐานข้อมูลเรียบร้อยแล้ว');
+    const normalizedForm: AppSettings = {
+      ...form,
+      geminiApiKey: form.geminiApiKey.trim(),
+      geminiModel: normalizeGeminiModel(form.geminiModel),
+      openaiApiKey: form.openaiApiKey.trim(),
+      openaiModel: form.openaiModel.trim() || 'gpt-4o-mini',
+    };
+    setForm(normalizedForm);
+    await onSave(normalizedForm);
+    setMessage(
+      tr(
+        lang,
+        `บันทึกการตั้งค่า AI เรียบร้อยแล้ว (โมเดล: ${normalizedForm.geminiModel})`,
+        `AI settings saved (model: ${normalizedForm.geminiModel})`
+      )
+    );
   };
 
   const handleBackup = async () => {
@@ -581,13 +596,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-slate-600">ชื่อโมเดล Gemini</label>
+                <label className="mb-1 block font-semibold text-slate-600">
+                  {tr(lang, 'ชื่อโมเดล Gemini (แนะนำ: gemini-2.5-flash)', 'Gemini Model (Recommended: gemini-2.5-flash)')}
+                </label>
                 <input
                   value={form.geminiModel}
                   onChange={(e) => setForm({ ...form, geminiModel: e.target.value })}
                   placeholder="gemini-2.5-flash"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800"
                 />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (แนะนำ)' },
+                      { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro' },
+                      { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash' },
+                      { id: 'gemini-2.0-flash-lite', label: 'gemini-2.0-flash-lite' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setForm({ ...form, geminiModel: m.id })}
+                      className={`rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition ${
+                        form.geminiModel.trim() === m.id
+                          ? 'theme-btn-primary border-transparent'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -632,9 +672,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex justify-end">
             <button
               type="submit"
-              className="rounded-xl bg-[#4361EE] px-5 py-2 font-semibold text-white hover:bg-[#3451D1]"
+              className="theme-btn-primary rounded-full px-5 py-2 font-semibold shadow-xs"
             >
-              บันทึกการตั้งค่า AI
+              {tr(lang, 'บันทึกการตั้งค่า AI', 'Save AI Settings')}
             </button>
           </div>
         </form>

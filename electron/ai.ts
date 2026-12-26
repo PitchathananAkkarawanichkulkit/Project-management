@@ -492,39 +492,79 @@ ${recMarkdown}`,
   };
 }
 
+export const GEMINI_FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+] as const;
+
+export function normalizeGeminiModel(raw: string): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^models\//i, '')
+    .replace(/\s+/g, '-')
+    .toLowerCase();
+
+  if (
+    !cleaned ||
+    cleaned === 'gemini' ||
+    cleaned === 'flash' ||
+    cleaned === 'gemini-flash' ||
+    cleaned === 'gemini-1.5-flash' ||
+    cleaned === 'gemini-1.5-flash-latest'
+  ) {
+    return 'gemini-2.5-flash';
+  }
+  if (cleaned === 'pro' || cleaned === 'gemini-pro' || cleaned === 'gemini-1.5-pro') {
+    return 'gemini-2.5-pro';
+  }
+  return cleaned;
+}
+
 async function callGemini(
   settings: AppSettings,
   systemPrompt: string,
   userPrompt: string
 ): Promise<{ text: string; model: string }> {
-  const model = settings.geminiModel.trim() || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;
+  const apiKey = settings.geminiApiKey.trim();
+  const primary = normalizeGeminiModel(settings.geminiModel);
+  const candidates = Array.from(new Set([primary, ...GEMINI_FALLBACK_MODELS]));
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: { temperature: 0.35 },
-    }),
-  });
+  let lastError = 'Gemini API request failed';
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig: { temperature: 0.35 },
+      }),
+    });
 
-  if (!res.ok) {
+    if (res.ok) {
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text =
+        data.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? '')
+          .join('')
+          .trim() ?? '';
+      if (!text) throw new Error('Gemini API returned an empty response');
+      return { text, model };
+    }
+
     const errText = await res.text();
-    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 300)}`);
+    lastError = `Gemini API error (${res.status}): ${errText.slice(0, 300)}`;
+    // Only retry fallback models when the model ID itself is not found (404)
+    if (res.status !== 404) {
+      throw new Error(lastError);
+    }
   }
 
-  const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const text =
-    data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? '')
-      .join('')
-      .trim() ?? '';
-  if (!text) throw new Error('Gemini API returned an empty response');
-  return { text, model };
+  throw new Error(lastError);
 }
 
 async function callOpenAi(
