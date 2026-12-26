@@ -7,14 +7,21 @@ import {
   computeProjectAlerts,
   computeProjectStats,
 } from '../shared/advisor';
+import {
+  applyTaskUpdateWithRules,
+  DEFAULT_AUTOMATION_RULES,
+} from '../shared/automation';
 import { getBlueprintForCategory, getDocumentTemplate } from '../shared/templates';
 import type {
   AiActionType,
   AiMessage,
   AppSettings,
+  AutomationRule,
   CreateDocInput,
   CreateProjectInput,
   CreateTaskInput,
+  CrossProjectTask,
+  CustomFieldDefinition,
   DocCategory,
   DocStatus,
   DocumentItem,
@@ -25,9 +32,12 @@ import type {
   ProjectDetailBundle,
   ProjectPhase,
   ProjectStatus,
+  ProjectTemplate,
   ProjectWithStats,
   SubTask,
   Task,
+  TaskActivity,
+  TaskComment,
   TaskPriority,
   TaskStatus,
   TeamMember,
@@ -114,6 +124,93 @@ function parseTeamMembers(raw: unknown): TeamMember[] {
       }));
   } catch {
     return [];
+  }
+}
+
+function parseCustomFieldDefs(raw: unknown): CustomFieldDefinition[] {
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
+      .map((item) => ({
+        id: String(item.id).trim(),
+        name: String(item.name).trim(),
+        type: (item.type === 'number' || item.type === 'select' ? item.type : 'text') as
+          | 'text'
+          | 'number'
+          | 'select',
+        unit: typeof item.unit === 'string' ? item.unit.trim() : undefined,
+        options: Array.isArray(item.options) ? item.options.map(String) : undefined,
+      }))
+      .filter((item) => item.id && item.name);
+  } catch {
+    return [];
+  }
+}
+
+function parseAutomationRules(raw: unknown): AutomationRule[] {
+  if (typeof raw !== 'string') return DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }));
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }));
+    return parsed.filter((r) => r && typeof r.id === 'string' && typeof r.name === 'string');
+  } catch {
+    return DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }));
+  }
+}
+
+function parseTaskComments(raw: unknown): TaskComment[] {
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((c) => c && typeof c.text === 'string')
+      .map((c, idx) => ({
+        id: typeof c.id === 'string' ? c.id : `cmt_${idx}_${Date.now()}`,
+        author: typeof c.author === 'string' && c.author.trim() ? c.author.trim() : 'Team',
+        text: String(c.text),
+        mentions: Array.isArray(c.mentions) ? c.mentions.map(String) : [],
+        createdAt: typeof c.createdAt === 'string' ? c.createdAt : nowIso(),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function parseTaskActivities(raw: unknown): TaskActivity[] {
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((a) => a && typeof a.action === 'string')
+      .map((a, idx) => ({
+        id: typeof a.id === 'string' ? a.id : `act_${idx}_${Date.now()}`,
+        actor: typeof a.actor === 'string' ? a.actor : 'Team',
+        action: String(a.action),
+        detail: typeof a.detail === 'string' ? a.detail : undefined,
+        createdAt: typeof a.createdAt === 'string' ? a.createdAt : nowIso(),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function parseCustomFieldValues(raw: unknown): Record<string, string> {
+  if (typeof raw !== 'string') return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v !== undefined && v !== null) out[k] = String(v);
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 
@@ -299,9 +396,18 @@ export class VoxPilotDatabase {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS project_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'general',
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL
+      );
     `);
 
-    // Migrate existing databases that were created before start_date, owner, subtasks_json, or custom_phases_json were added
+    // Migrate existing databases cleanly
     const taskColumns = this.queryAll<{ name: string }>('PRAGMA table_info(tasks)');
     if (!taskColumns.some((col) => col.name === 'start_date')) {
       db.run("ALTER TABLE tasks ADD COLUMN start_date TEXT NOT NULL DEFAULT ''");
@@ -312,12 +418,36 @@ export class VoxPilotDatabase {
     if (!taskColumns.some((col) => col.name === 'subtasks_json')) {
       db.run("ALTER TABLE tasks ADD COLUMN subtasks_json TEXT NOT NULL DEFAULT '[]'");
     }
+    if (!taskColumns.some((col) => col.name === 'is_milestone')) {
+      db.run('ALTER TABLE tasks ADD COLUMN is_milestone INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!taskColumns.some((col) => col.name === 'depends_on_json')) {
+      db.run("ALTER TABLE tasks ADD COLUMN depends_on_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!taskColumns.some((col) => col.name === 'sort_order')) {
+      db.run('ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!taskColumns.some((col) => col.name === 'comments_json')) {
+      db.run("ALTER TABLE tasks ADD COLUMN comments_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!taskColumns.some((col) => col.name === 'activities_json')) {
+      db.run("ALTER TABLE tasks ADD COLUMN activities_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!taskColumns.some((col) => col.name === 'custom_fields_json')) {
+      db.run("ALTER TABLE tasks ADD COLUMN custom_fields_json TEXT NOT NULL DEFAULT '{}'");
+    }
     const projectColumns = this.queryAll<{ name: string }>('PRAGMA table_info(projects)');
     if (!projectColumns.some((col) => col.name === 'custom_phases_json')) {
       db.run("ALTER TABLE projects ADD COLUMN custom_phases_json TEXT NOT NULL DEFAULT '[]'");
     }
     if (!projectColumns.some((col) => col.name === 'team_members_json')) {
       db.run("ALTER TABLE projects ADD COLUMN team_members_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!projectColumns.some((col) => col.name === 'custom_fields_json')) {
+      db.run("ALTER TABLE projects ADD COLUMN custom_fields_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!projectColumns.some((col) => col.name === 'automation_rules_json')) {
+      db.run("ALTER TABLE projects ADD COLUMN automation_rules_json TEXT NOT NULL DEFAULT ''");
     }
     // Migrate legacy 'blocked' status to 'hold'
     db.run("UPDATE tasks SET status = 'hold' WHERE status = 'blocked'");
@@ -336,6 +466,11 @@ export class VoxPilotDatabase {
       targetGoLive: String(row.target_go_live ?? ''),
       techStack: String(row.tech_stack ?? ''),
       customPhases: parseCustomPhases(row.custom_phases_json),
+      customFields: parseCustomFieldDefs(row.custom_fields_json),
+      automationRules:
+        typeof row.automation_rules_json === 'string' && row.automation_rules_json.trim()
+          ? parseAutomationRules(row.automation_rules_json)
+          : DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })),
       teamMembers: parseTeamMembers(row.team_members_json),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
@@ -360,6 +495,12 @@ export class VoxPilotDatabase {
       dueDate: String(row.due_date ?? ''),
       subtasks: parseSubTasks(row.subtasks_json),
       tags: parseJsonArray(row.tags_json),
+      isMilestone: Boolean(row.is_milestone),
+      dependsOn: parseJsonArray(row.depends_on_json),
+      sortOrder: Number(row.sort_order ?? 0),
+      comments: parseTaskComments(row.comments_json),
+      activities: parseTaskActivities(row.activities_json),
+      customFields: parseCustomFieldValues(row.custom_fields_json),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
     };
@@ -453,33 +594,74 @@ export class VoxPilotDatabase {
   createProject(input: CreateProjectInput): ProjectDetailBundle {
     const id = makeId('prj');
     const now = nowIso();
-    const initialPhases: PhaseDefinition[] = (input.customPhases ?? [])
+    const savedTemplate = input.templateId
+      ? this.listTemplates().find((tpl) => tpl.id === input.templateId)
+      : undefined;
+
+    const initialPhases: PhaseDefinition[] = (
+      savedTemplate && (!input.customPhases || input.customPhases.length === 0)
+        ? savedTemplate.customPhases
+        : input.customPhases ?? []
+    )
       .filter((p) => p && p.id && p.label)
       .map((p) => ({ ...p, isCustom: true }));
+    const initialFields =
+      input.customFields ?? savedTemplate?.customFields ?? [];
+    const initialRules =
+      input.automationRules ??
+      savedTemplate?.automationRules ??
+      DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }));
     const initialPhaseId: ProjectPhase = initialPhases[0]?.id ?? '';
+
     this.run(
       `INSERT INTO projects (
         id, name, code, category, phase, status, description, client_name,
         target_go_live, tech_stack, sip_carrier, ai_voice_provider, sms_gateway,
-        custom_phases_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, '', '', '', ?, ?, ?)`,
+        custom_phases_json, custom_fields_json, automation_rules_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, '', '', '', ?, ?, ?, ?, ?)`,
       [
         id,
         (input.name ?? '').trim(),
         ((input.code ?? '').trim() || 'PRJ-001').toUpperCase(),
-        input.category || 'general',
+        input.category || savedTemplate?.category || 'general',
         initialPhaseId,
         (input.description ?? '').trim(),
         (input.clientName ?? '').trim(),
         (input.targetGoLive ?? '').trim(),
         (input.techStack ?? '').trim(),
         JSON.stringify(initialPhases),
+        JSON.stringify(initialFields),
+        JSON.stringify(initialRules),
         now,
         now,
       ]
     );
 
-    if (input.applyTemplate) {
+    if (savedTemplate) {
+      savedTemplate.tasks.forEach((t, idx) => {
+        this.run(
+          `INSERT INTO tasks (
+            id, project_id, title, description, phase, status, priority, owner, assignee, start_date, due_date,
+            subtasks_json, tags_json, is_milestone, depends_on_json, sort_order, comments_json, activities_json, custom_fields_json, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, 'todo', ?, '', '', '', '', ?, ?, ?, '[]', ?, '[]', '[]', ?, ?, ?)`,
+          [
+            makeId('tsk'),
+            id,
+            t.title,
+            t.description,
+            t.phase || initialPhaseId,
+            t.priority,
+            JSON.stringify((t.subtasks ?? []).map((st) => ({ ...st, isCompleted: false }))),
+            JSON.stringify(t.tags ?? []),
+            t.isMilestone ? 1 : 0,
+            idx,
+            JSON.stringify(t.customFields ?? {}),
+            now,
+            now,
+          ]
+        );
+      });
+    } else if (input.applyTemplate) {
       const blueprint = getBlueprintForCategory(input.category);
       for (const task of blueprint.tasks) {
         this.run(
@@ -547,6 +729,11 @@ export class VoxPilotDatabase {
     if (!existing) return null;
     const now = nowIso();
     const nextCustomPhases = input.customPhases ?? existing.customPhases;
+    const nextCustomFields = input.customFields ?? existing.customFields ?? [];
+    const nextAutomationRules =
+      input.automationRules ??
+      existing.automationRules ??
+      DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }));
     const nextTeamMembers = input.teamMembers ?? existing.teamMembers;
 
     // If any custom phase was deleted, safely move affected tasks to unassigned ('')
@@ -574,7 +761,8 @@ export class VoxPilotDatabase {
     this.run(
       `UPDATE projects SET
         name = ?, code = ?, category = ?, phase = ?, status = ?, description = ?,
-        client_name = ?, target_go_live = ?, tech_stack = ?, custom_phases_json = ?, team_members_json = ?, updated_at = ?
+        client_name = ?, target_go_live = ?, tech_stack = ?, custom_phases_json = ?,
+        custom_fields_json = ?, automation_rules_json = ?, team_members_json = ?, updated_at = ?
       WHERE id = ?`,
       [
         input.name ?? existing.name,
@@ -587,6 +775,8 @@ export class VoxPilotDatabase {
         input.targetGoLive ?? existing.targetGoLive,
         input.techStack ?? existing.techStack,
         JSON.stringify(nextCustomPhases),
+        JSON.stringify(nextCustomFields),
+        JSON.stringify(nextAutomationRules),
         JSON.stringify(nextTeamMembers),
         now,
         input.id,
@@ -612,19 +802,52 @@ export class VoxPilotDatabase {
 
   listTasks(projectId: string): Task[] {
     const rows = this.queryAll(
-      'SELECT * FROM tasks WHERE project_id = ? ORDER BY created_at ASC',
+      'SELECT * FROM tasks WHERE project_id = ? ORDER BY sort_order ASC, created_at ASC',
       [projectId]
     );
     return rows.map((r) => this.mapTaskRow(r));
   }
 
+  listAllTasks(): CrossProjectTask[] {
+    const projects = this.queryAll('SELECT * FROM projects').map((r) => this.mapProjectRow(r));
+    const projectMap = new Map(projects.map((p) => [p.id, p]));
+    const rows = this.queryAll(
+      'SELECT * FROM tasks ORDER BY CASE WHEN due_date = \'\' THEN 1 ELSE 0 END, due_date ASC, sort_order ASC, created_at ASC'
+    );
+    return rows
+      .map((r) => this.mapTaskRow(r))
+      .map((t) => {
+        const prj = projectMap.get(t.projectId);
+        return {
+          ...t,
+          projectName: prj?.name ?? 'Unknown Project',
+          projectCode: prj?.code ?? '',
+          projectPhases: prj?.customPhases ?? [],
+        };
+      });
+  }
+
   createTask(input: CreateTaskInput): Task {
     const id = makeId('tsk');
     const now = nowIso();
+    const existingCount = this.queryAll<{ cnt: number }>(
+      'SELECT COUNT(*) as cnt FROM tasks WHERE project_id = ?',
+      [input.projectId]
+    )[0]?.cnt ?? 0;
+    const initialActivities: TaskActivity[] = [
+      {
+        id: makeId('act'),
+        actor: 'Team',
+        action: 'created',
+        detail: input.title.trim(),
+        createdAt: now,
+      },
+    ];
     this.run(
       `INSERT INTO tasks (
-        id, project_id, title, description, phase, status, priority, owner, assignee, start_date, due_date, subtasks_json, tags_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, project_id, title, description, phase, status, priority, owner, assignee, start_date, due_date,
+        subtasks_json, tags_json, is_milestone, depends_on_json, sort_order, comments_json, activities_json, custom_fields_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?)`,
       [
         id,
         input.projectId,
@@ -639,6 +862,11 @@ export class VoxPilotDatabase {
         (input.dueDate ?? '').trim(),
         JSON.stringify(input.subtasks ?? []),
         JSON.stringify(input.tags ?? []),
+        input.isMilestone ? 1 : 0,
+        JSON.stringify(input.dependsOn ?? []),
+        input.sortOrder ?? existingCount,
+        JSON.stringify(initialActivities),
+        JSON.stringify(input.customFields ?? {}),
         now,
         now,
       ]
@@ -653,24 +881,38 @@ export class VoxPilotDatabase {
     const rows = this.queryAll('SELECT * FROM tasks WHERE id = ?', [input.id]);
     if (rows.length === 0) return null;
     const existing = this.mapTaskRow(rows[0]);
+    const project = this.getProject(existing.projectId);
     const now = nowIso();
+    const { next } = applyTaskUpdateWithRules(
+      existing,
+      input,
+      project?.automationRules ?? [],
+      now
+    );
     this.run(
       `UPDATE tasks SET
         title = ?, description = ?, phase = ?, status = ?, priority = ?,
-        owner = ?, assignee = ?, start_date = ?, due_date = ?, subtasks_json = ?, tags_json = ?, updated_at = ?
+        owner = ?, assignee = ?, start_date = ?, due_date = ?, subtasks_json = ?, tags_json = ?,
+        is_milestone = ?, depends_on_json = ?, sort_order = ?, comments_json = ?, activities_json = ?, custom_fields_json = ?, updated_at = ?
       WHERE id = ?`,
       [
-        input.title ?? existing.title,
-        input.description ?? existing.description,
-        input.phase ?? existing.phase,
-        input.status ?? existing.status,
-        input.priority ?? existing.priority,
-        input.owner ?? existing.owner,
-        input.assignee ?? existing.assignee,
-        input.startDate ?? existing.startDate,
-        input.dueDate ?? existing.dueDate,
-        JSON.stringify(input.subtasks ?? existing.subtasks),
-        JSON.stringify(input.tags ?? existing.tags),
+        next.title,
+        next.description,
+        next.phase,
+        next.status,
+        next.priority,
+        next.owner,
+        next.assignee,
+        next.startDate,
+        next.dueDate,
+        JSON.stringify(next.subtasks),
+        JSON.stringify(next.tags),
+        next.isMilestone ? 1 : 0,
+        JSON.stringify(next.dependsOn ?? []),
+        next.sortOrder ?? 0,
+        JSON.stringify(next.comments ?? []),
+        JSON.stringify(next.activities ?? []),
+        JSON.stringify(next.customFields ?? {}),
         now,
         input.id,
       ]
@@ -679,6 +921,105 @@ export class VoxPilotDatabase {
     this.persist();
     const updatedRows = this.queryAll('SELECT * FROM tasks WHERE id = ?', [input.id]);
     return this.mapTaskRow(updatedRows[0]);
+  }
+
+  duplicateTask(taskId: string): Task | null {
+    const rows = this.queryAll('SELECT * FROM tasks WHERE id = ?', [taskId]);
+    if (rows.length === 0) return null;
+    const src = this.mapTaskRow(rows[0]);
+    return this.createTask({
+      projectId: src.projectId,
+      title: `${src.title} (Copy)`,
+      description: src.description,
+      phase: src.phase,
+      status: 'todo',
+      priority: src.priority,
+      owner: src.owner,
+      assignee: src.assignee,
+      startDate: src.startDate,
+      dueDate: src.dueDate,
+      subtasks: (src.subtasks ?? []).map((st) => ({
+        ...st,
+        id: makeId('sub'),
+        isCompleted: false,
+      })),
+      tags: [...src.tags],
+      isMilestone: src.isMilestone,
+      dependsOn: [...(src.dependsOn ?? [])],
+      sortOrder: (src.sortOrder ?? 0) + 1,
+      customFields: { ...(src.customFields ?? {}) },
+    });
+  }
+
+  listTemplates(): ProjectTemplate[] {
+    const rows = this.queryAll(
+      'SELECT * FROM project_templates ORDER BY created_at DESC'
+    );
+    return rows.map((r) => {
+      let payload: Partial<ProjectTemplate> = {};
+      try {
+        payload = JSON.parse(String(r.payload_json ?? '{}'));
+      } catch {
+        payload = {};
+      }
+      return {
+        id: String(r.id),
+        name: String(r.name),
+        description: String(r.description ?? ''),
+        category: String(r.category ?? 'general') as ProjectCategory,
+        customPhases: Array.isArray(payload.customPhases) ? payload.customPhases : [],
+        customFields: Array.isArray(payload.customFields) ? payload.customFields : [],
+        automationRules: Array.isArray(payload.automationRules) ? payload.automationRules : [],
+        tasks: Array.isArray(payload.tasks) ? payload.tasks : [],
+        createdAt: String(r.created_at),
+      };
+    });
+  }
+
+  saveProjectAsTemplate(
+    projectId: string,
+    name: string,
+    description = ''
+  ): ProjectTemplate | null {
+    const bundle = this.getProjectBundle(projectId);
+    if (!bundle) return null;
+    const id = makeId('tpl');
+    const now = nowIso();
+    const payload = {
+      customPhases: bundle.project.customPhases,
+      customFields: bundle.project.customFields ?? [],
+      automationRules: bundle.project.automationRules ?? [],
+      tasks: bundle.tasks.map((t) => ({
+        title: t.title,
+        description: t.description,
+        phase: t.phase,
+        priority: t.priority,
+        isMilestone: Boolean(t.isMilestone),
+        subtasks: (t.subtasks ?? []).map((st) => ({ ...st, isCompleted: false })),
+        tags: [...t.tags],
+        customFields: { ...(t.customFields ?? {}) },
+      })),
+    };
+    this.run(
+      `INSERT INTO project_templates (id, name, description, category, payload_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        name.trim() || `${bundle.project.name} Template`,
+        description.trim() || bundle.project.description,
+        bundle.project.category,
+        JSON.stringify(payload),
+        now,
+      ]
+    );
+    this.persist();
+    return this.listTemplates().find((tpl) => tpl.id === id) ?? null;
+  }
+
+  deleteTemplate(templateId: string): boolean {
+    this.run('DELETE FROM project_templates WHERE id = ?', [templateId]);
+    this.persist();
+    return true;
   }
 
   deleteTask(taskId: string): boolean {

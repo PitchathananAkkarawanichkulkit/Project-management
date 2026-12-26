@@ -31,11 +31,13 @@ import type {
   PhaseDefinition,
   Project,
   ProjectCategory,
+  ProjectTemplate,
   UpdateProjectInput,
 } from '@shared/types';
 
 interface CreateProjectModalProps {
   lang: AppLanguage;
+  savedTemplates?: ProjectTemplate[];
   onClose: () => void;
   onCreate: (
     input: CreateProjectInput,
@@ -48,6 +50,7 @@ interface CreateProjectModalProps {
 
 export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   lang,
+  savedTemplates = [],
   onClose,
   onCreate,
 }) => {
@@ -169,6 +172,48 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700">
               วิเคราะห์เอกสาร {bootstrapData.files.map((f) => f.fileName).join(', ')} แล้ว — พร้อมเพิ่ม{' '}
               {bootstrapData.plan.suggestedTasks.length} งานทันทีเมื่อกดสร้างโปรเจ็ค!
+            </div>
+          )}
+
+          {savedTemplates.length > 0 && (
+            <div className="rounded-2xl border border-[#E6E2F5] bg-[#FAF9FF] p-3.5 space-y-2">
+              <div className="font-bold text-[var(--theme-sidebar)]">
+                {tr(lang, 'ใช้จากแม่แบบที่บันทึกไว้ (Saved Templates)', 'Start from a Saved Template')}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, templateId: undefined }))}
+                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                    !form.templateId
+                      ? 'theme-btn-primary'
+                      : 'border border-slate-200 bg-white text-slate-600'
+                  }`}
+                >
+                  {tr(lang, 'สร้างใหม่ทั้งหมด', 'Blank / Category')}
+                </button>
+                {savedTemplates.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        templateId: tpl.id,
+                        category: tpl.category,
+                        applyTemplate: false,
+                      }))
+                    }
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      form.templateId === tpl.id
+                        ? 'theme-btn-primary'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:border-[var(--theme-sidebar)]'
+                    }`}
+                  >
+                    {tpl.name} ({tpl.tasks.length} {tr(lang, 'งาน', 'tasks')})
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

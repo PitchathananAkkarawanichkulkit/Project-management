@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  BookmarkPlus,
   Bot,
   Briefcase,
   CalendarClock,
+  CheckCircle2,
   CheckSquare,
   ChevronDown,
   Download,
@@ -17,6 +19,8 @@ import {
   FolderPlus,
   Globe,
   HeartPulse,
+  Inbox,
+  Keyboard,
   Layers,
   LayoutGrid,
   ListTodo,
@@ -28,7 +32,9 @@ import {
   Search,
   Settings,
   Share2,
+  SlidersHorizontal,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import {
   loadSavedTheme,
@@ -49,9 +55,12 @@ import type {
   AlertItem,
   AppLanguage,
   AppSettings,
+  AutomationRule,
   CreateDocInput,
   CreateProjectInput,
   CreateTaskInput,
+  CrossProjectTask,
+  CustomFieldDefinition,
   DocCategory,
   DocumentAnalysisPlan,
   DocumentItem,
@@ -60,6 +69,7 @@ import type {
   PhaseDefinition,
   ProjectDetailBundle,
   ProjectPhase,
+  ProjectTemplate,
   ProjectWithStats,
   TaskStatus,
   TeamMember,
@@ -69,6 +79,12 @@ import type {
 } from '@shared/types';
 import { OverviewTab, type DashboardFocus } from './components/OverviewTab';
 import { TasksTab } from './components/TasksTab';
+import { MyTasksTab } from './components/MyTasksTab';
+import {
+  buildInboxNotifications,
+  InboxTab,
+  loadArchivedInboxIds,
+} from './components/InboxTab';
 import { DocumentsTab } from './components/DocumentsTab';
 import { GuidelinesTab } from './components/GuidelinesTab';
 import { AiCopilotTab } from './components/AiCopilotTab';
@@ -81,9 +97,17 @@ import {
   ManagePhasesModal,
   SettingsModal,
 } from './components/Modals';
+import {
+  ManageCustomFieldsModal,
+  SaveTemplateModal,
+  ShortcutsHelpModal,
+  WorkflowRulesModal,
+} from './components/WorkflowModals';
 
 type ActiveTab =
   | 'overview'
+  | 'mytasks'
+  | 'inbox'
   | 'tasks'
   | 'documents'
   | 'guidelines'
@@ -109,6 +133,8 @@ export function App() {
       const tab = new URLSearchParams(window.location.search).get('tab');
       if (
         tab === 'overview' ||
+        tab === 'mytasks' ||
+        tab === 'inbox' ||
         tab === 'tasks' ||
         tab === 'documents' ||
         tab === 'guidelines' ||
@@ -171,6 +197,37 @@ export function App() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showManagePhasesModal, setShowManagePhasesModal] = useState(false);
+  const [showCustomFieldsModal, setShowCustomFieldsModal] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState(false);
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [allTasks, setAllTasks] = useState<CrossProjectTask[]>([]);
+  const [savedTemplates, setSavedTemplates] = useState<ProjectTemplate[]>([]);
+  const [myName, setMyName] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('pm_my_name') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const handleChangeMyName = (name: string) => {
+    setMyName(name);
+    try {
+      window.localStorage.setItem('pm_my_name', name);
+    } catch {
+      // ignore
+    }
+  };
+  const [archivedInboxIds, setArchivedInboxIds] = useState<string[]>(loadArchivedInboxIds);
+  const handleChangeArchivedInboxIds = (next: string[]) => {
+    setArchivedInboxIds(next);
+    try {
+      window.localStorage.setItem('pm_inbox_archived_ids_v1', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [docToAnalyze, setDocToAnalyze] = useState<DocumentItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -183,14 +240,18 @@ export function App() {
   const loadAll = useCallback(async (preferredProjectId?: string | null) => {
     setLoadError(null);
     try {
-      const [list, loadedSettings, dbInfo] = await Promise.all([
+      const [list, loadedSettings, dbInfo, crossTasks, tpls] = await Promise.all([
         window.voxpilot.projects.list(),
         window.voxpilot.settings.get(),
         window.voxpilot.db.getInfo(),
+        window.voxpilot.tasks.listAll().catch(() => [] as CrossProjectTask[]),
+        window.voxpilot.templates.list().catch(() => [] as ProjectTemplate[]),
       ]);
       setProjects(list);
       setSettings(loadedSettings);
       setDbPath(dbInfo.dbPath);
+      setAllTasks(crossTasks);
+      setSavedTemplates(tpls);
 
       const targetId =
         preferredProjectId && list.some((p) => p.id === preferredProjectId)
@@ -214,8 +275,14 @@ export function App() {
   const refreshCurrent = useCallback(
     async (projectId?: string) => {
       const targetId = projectId ?? selectedProjectId;
-      const list = await window.voxpilot.projects.list();
+      const [list, crossTasks, tpls] = await Promise.all([
+        window.voxpilot.projects.list(),
+        window.voxpilot.tasks.listAll().catch(() => [] as CrossProjectTask[]),
+        window.voxpilot.templates.list().catch(() => [] as ProjectTemplate[]),
+      ]);
       setProjects(list);
+      setAllTasks(crossTasks);
+      setSavedTemplates(tpls);
       if (targetId) {
         const detail = await window.voxpilot.projects.getBundle(targetId);
         setBundle(detail);
@@ -225,6 +292,54 @@ export function App() {
     },
     [selectedProjectId]
   );
+
+  // Global Keyboard Shortcuts (/, N, M, I, D, T, ?, Esc)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isTyping =
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        Boolean(target?.isContentEditable);
+
+      if (e.key === 'Escape') {
+        setShowShortcutsModal(false);
+        setShowAlertsPopover(false);
+        setShowProfileMenu(false);
+        setShowThemePopover(false);
+        return;
+      }
+      if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcutsModal((v) => !v);
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        setOpenAddTaskOnTab(true);
+        setActiveTab('tasks');
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        setActiveTab('mytasks');
+      } else if (e.key === 'i' || e.key === 'I') {
+        e.preventDefault();
+        setActiveTab('inbox');
+      } else if (e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        setActiveTab('overview');
+      } else if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        setActiveTab('tasks');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     let preferredId: string | null = null;
@@ -431,6 +546,53 @@ export function App() {
     await refreshCurrent();
   };
 
+  const handleDuplicateTask = async (taskId: string) => {
+    if (guardReadOnly()) return;
+    const copy = await window.voxpilot.tasks.duplicate(taskId);
+    await refreshCurrent();
+    if (copy) {
+      flashToast(tr(lang, `คัดลอกงาน "${copy.title}" เรียบร้อยแล้ว`, `Duplicated "${copy.title}"`));
+    }
+  };
+
+  const handleSaveCustomFields = async (nextFields: CustomFieldDefinition[]) => {
+    if (!bundle || guardReadOnly()) return;
+    await handleUpdateProject({ id: bundle.project.id, customFields: nextFields });
+    flashToast(tr(lang, 'อัปเดตฟิลด์กำหนดเองเรียบร้อยแล้ว', 'Custom fields updated'));
+  };
+
+  const handleSaveAutomationRules = async (nextRules: AutomationRule[]) => {
+    if (!bundle || guardReadOnly()) return;
+    await handleUpdateProject({ id: bundle.project.id, automationRules: nextRules });
+    flashToast(tr(lang, 'บันทึกกฎทำงานอัตโนมัติเรียบร้อยแล้ว', 'Workflow rules saved'));
+  };
+
+  const handleSaveProjectTemplate = async (name: string, description: string) => {
+    if (!bundle || guardReadOnly()) return;
+    await window.voxpilot.templates.saveFromProject({
+      projectId: bundle.project.id,
+      name,
+      description,
+    });
+    await refreshCurrent();
+    flashToast(tr(lang, `บันทึกแม่แบบ "${name}" เรียบร้อยแล้ว`, `Saved template "${name}"`));
+  };
+
+  const handleDeleteProjectTemplate = async (templateId: string) => {
+    if (guardReadOnly()) return;
+    await window.voxpilot.templates.delete(templateId);
+    await refreshCurrent();
+    flashToast(tr(lang, 'ลบแม่แบบโปรเจ็คแล้ว', 'Template deleted'));
+  };
+
+  const handleOpenProjectTask = async (projectId: string, taskId: string) => {
+    if (selectedProjectId !== projectId) {
+      await handleSelectProject(projectId, false);
+    }
+    setHighlightedTaskId(taskId);
+    setActiveTab('tasks');
+  };
+
   const handleCreateDoc = async (input: CreateDocInput) => {
     const created = await window.voxpilot.docs.create(input);
     await refreshCurrent();
@@ -533,6 +695,21 @@ export function App() {
     ? bundle.tasks.filter((t) => t.status !== 'done').length
     : 0;
 
+  const myOpenTasksCount = allTasks.filter((t) => {
+    if (t.status === 'done') return false;
+    if (!myName.trim()) return true;
+    const w = myName.trim().toLowerCase();
+    return (
+      t.owner.trim().toLowerCase() === w ||
+      t.assignee.trim().toLowerCase() === w ||
+      (t.subtasks ?? []).some((st) => st.owner.trim().toLowerCase() === w)
+    );
+  }).length;
+
+  const inboxUnreadCount = buildInboxNotifications(allTasks, myName, lang).filter(
+    (n) => !archivedInboxIds.includes(n.id)
+  ).length;
+
   const navItems: Array<{
     id: ActiveTab;
     label: string;
@@ -540,6 +717,18 @@ export function App() {
     badge?: number;
   }> = [
     { id: 'overview', label: tr(lang, 'ภาพรวม (Dashboard)', 'Dashboard'), icon: LayoutGrid },
+    {
+      id: 'mytasks',
+      label: tr(lang, 'งานของฉัน (My Tasks)', 'My Tasks'),
+      icon: CheckCircle2,
+      badge: myOpenTasksCount > 0 ? myOpenTasksCount : undefined,
+    },
+    {
+      id: 'inbox',
+      label: tr(lang, 'กล่องแจ้งเตือน (Inbox)', 'Inbox'),
+      icon: Inbox,
+      badge: inboxUnreadCount > 0 ? inboxUnreadCount : undefined,
+    },
     {
       id: 'tasks',
       label: tr(lang, 'งาน & มุมมอง 7 แบบ', 'Tasks & Views'),
@@ -852,6 +1041,7 @@ export function App() {
             <div className="flex items-center rounded-full border border-[#ECEAF6] bg-[#FAF9FF] px-3.5 py-1.5 w-52 focus-within:border-[var(--theme-sidebar)] focus-within:bg-white transition">
               <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
               <input
+                ref={searchInputRef}
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 onKeyDown={(e) => {
@@ -859,7 +1049,7 @@ export function App() {
                     setActiveTab('tasks');
                   }
                 }}
-                placeholder={tr(lang, 'ค้นหางาน, Owner, เอกสาร...', 'Search tasks, docs...')}
+                placeholder={tr(lang, 'ค้นหางาน, Owner... (กด /)', 'Search tasks... (press /)')}
                 className="w-full bg-transparent pl-2 text-xs text-[#232240] placeholder:text-slate-400 focus:outline-none"
               />
             </div>
@@ -1205,6 +1395,46 @@ export function App() {
                       <Layers className="h-3.5 w-3.5" />
                       {tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
                     </button>
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowCustomFieldsModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      {tr(lang, 'ฟิลด์ข้อมูลกำหนดเอง', 'Custom Fields')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowRulesModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-amber-700 hover:bg-amber-50 transition"
+                    >
+                      <Zap className="h-3.5 w-3.5" />
+                      {tr(lang, 'กฎทำงานอัตโนมัติ (Rules)', 'Workflow Rules')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowTemplatesModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                    >
+                      <BookmarkPlus className="h-3.5 w-3.5" />
+                      {tr(lang, 'บันทึกเป็นแม่แบบ (Template)', 'Save as Template')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowShortcutsModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                    >
+                      <Keyboard className="h-3.5 w-3.5" />
+                      {tr(lang, 'คีย์ลัดคีย์บอร์ด (?)', 'Keyboard Shortcuts (?)')}
+                    </button>
                     <div className="my-1 border-t border-slate-100" />
                     <button
                       onClick={() => void handleDeleteProject(bundle.project.id)}
@@ -1250,6 +1480,26 @@ export function App() {
                 {tr(lang, 'ลองเชื่อมต่อใหม่', 'Retry Connection')}
               </button>
             </div>
+          ) : activeTab === 'mytasks' ? (
+            <MyTasksTab
+              lang={lang}
+              allTasks={allTasks}
+              projects={projects}
+              myName={myName}
+              onChangeMyName={handleChangeMyName}
+              onUpdateTask={handleUpdateTask}
+              onCreateTask={handleCreateTask}
+              onOpenProjectTask={(pid, tid) => void handleOpenProjectTask(pid, tid)}
+            />
+          ) : activeTab === 'inbox' ? (
+            <InboxTab
+              lang={lang}
+              allTasks={allTasks}
+              myName={myName}
+              archivedIds={archivedInboxIds}
+              onChangeArchivedIds={handleChangeArchivedInboxIds}
+              onOpenProjectTask={(pid, tid) => void handleOpenProjectTask(pid, tid)}
+            />
           ) : activeTab === 'portfolio' ? (
             <PortfolioTab
               lang={lang}
@@ -1335,17 +1585,22 @@ export function App() {
                   projectId={bundle.project.id}
                   currentPhase={bundle.project.phase}
                   phases={projectPhases}
+                  customFields={bundle.project.customFields ?? []}
                   tasks={bundle.tasks}
                   teamMembers={bundle.project.teamMembers ?? []}
+                  myName={myName}
                   searchQuery={globalSearch}
                   highlightedTaskId={highlightedTaskId}
                   openAddInitially={openAddTaskOnTab}
                   onConsumedOpenAdd={() => setOpenAddTaskOnTab(false)}
                   onCreateTask={handleCreateTask}
                   onUpdateTask={handleUpdateTask}
+                  onDuplicateTask={handleDuplicateTask}
                   onDeleteTask={handleDeleteTask}
                   onAddCustomPhase={handleAddCustomPhase}
                   onOpenManagePhases={() => setShowManagePhasesModal(true)}
+                  onOpenManageCustomFields={() => setShowCustomFieldsModal(true)}
+                  onOpenManageRules={() => setShowRulesModal(true)}
                   onOpenImportAnalyze={() => openImportAnalyze()}
                   onExportExcel={() => handleExportProjectExcel(bundle.project.id)}
                 />
@@ -1457,6 +1712,7 @@ export function App() {
       {showCreateModal && (
         <CreateProjectModal
           lang={lang}
+          savedTemplates={savedTemplates}
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateProject}
         />
@@ -1505,6 +1761,39 @@ export function App() {
           onClose={() => setShowShareModal(false)}
           onUpdateTeamMembers={handleUpdateTeamMembers}
         />
+      )}
+
+      {showCustomFieldsModal && bundle && (
+        <ManageCustomFieldsModal
+          lang={lang}
+          fields={bundle.project.customFields ?? []}
+          onClose={() => setShowCustomFieldsModal(false)}
+          onSave={handleSaveCustomFields}
+        />
+      )}
+
+      {showRulesModal && bundle && (
+        <WorkflowRulesModal
+          lang={lang}
+          rules={bundle.project.automationRules ?? []}
+          onClose={() => setShowRulesModal(false)}
+          onSave={handleSaveAutomationRules}
+        />
+      )}
+
+      {showTemplatesModal && bundle && (
+        <SaveTemplateModal
+          lang={lang}
+          projectName={bundle.project.name}
+          savedTemplates={savedTemplates}
+          onClose={() => setShowTemplatesModal(false)}
+          onSaveTemplate={handleSaveProjectTemplate}
+          onDeleteTemplate={handleDeleteProjectTemplate}
+        />
+      )}
+
+      {showShortcutsModal && (
+        <ShortcutsHelpModal lang={lang} onClose={() => setShowShortcutsModal(false)} />
       )}
     </div>
   );

@@ -7,6 +7,10 @@ import {
   computeProjectStats,
 } from '../shared/advisor';
 import {
+  applyTaskUpdateWithRules,
+  DEFAULT_AUTOMATION_RULES,
+} from '../shared/automation';
+import {
   getBlueprintForCategory,
   getDocumentTemplate,
   getPhaseLabel,
@@ -15,6 +19,7 @@ import {
 import type {
   AiMessage,
   AppSettings,
+  CrossProjectTask,
   DocumentAnalysisPlan,
   DocumentItem,
   GuidelineItem,
@@ -23,6 +28,7 @@ import type {
   Project,
   ProjectDetailBundle,
   ProjectPhase,
+  ProjectTemplate,
   ProjectWithStats,
   SuggestedTaskItem,
   Task,
@@ -37,6 +43,7 @@ interface StandaloneStore {
   documents: DocumentItem[];
   guidelines: GuidelineItem[];
   aiMessages: AiMessage[];
+  templates: ProjectTemplate[];
   settings: AppSettings;
 }
 
@@ -69,6 +76,7 @@ function loadStore(): StandaloneStore {
         documents: Array.isArray(parsed.documents) ? parsed.documents : [],
         guidelines: Array.isArray(parsed.guidelines) ? parsed.guidelines : [],
         aiMessages: Array.isArray(parsed.aiMessages) ? parsed.aiMessages : [],
+        templates: Array.isArray(parsed.templates) ? parsed.templates : [],
         settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
       };
     }
@@ -81,6 +89,7 @@ function loadStore(): StandaloneStore {
     documents: [],
     guidelines: [],
     aiMessages: [],
+    templates: [],
     settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -275,7 +284,9 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
     const store = loadStore();
     const project = store.projects.find((p) => p.id === projectId);
     if (!project) return null;
-    const tasks = store.tasks.filter((t) => t.projectId === projectId);
+    const tasks = store.tasks
+      .filter((t) => t.projectId === projectId)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.createdAt.localeCompare(b.createdAt));
     const documents = store.documents.filter((d) => d.projectId === projectId);
     const guidelines = store.guidelines.filter((g) => g.projectId === projectId);
     const aiMessages = store.aiMessages.filter((m) => m.projectId === projectId);
@@ -316,7 +327,14 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
         const store = loadStore();
         const id = makeId('prj');
         const now = nowIso();
-        const initialPhases = (input.customPhases ?? [])
+        const savedTemplate = input.templateId
+          ? store.templates.find((tpl) => tpl.id === input.templateId)
+          : undefined;
+        const initialPhases = (
+          savedTemplate && (!input.customPhases || input.customPhases.length === 0)
+            ? savedTemplate.customPhases
+            : input.customPhases ?? []
+        )
           .filter((p) => p && p.id && p.label)
           .map((p) => ({ ...p, isCustom: true }));
         const initialPhaseId: ProjectPhase = initialPhases[0]?.id ?? '';
@@ -324,7 +342,7 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
           id,
           name: (input.name ?? '').trim(),
           code: ((input.code ?? '').trim() || 'PRJ-001').toUpperCase(),
-          category: input.category || 'general',
+          category: input.category || savedTemplate?.category || 'general',
           phase: initialPhaseId,
           status: 'active',
           description: (input.description ?? '').trim(),
@@ -332,13 +350,48 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
           targetGoLive: (input.targetGoLive ?? '').trim(),
           techStack: (input.techStack ?? '').trim(),
           customPhases: initialPhases,
+          customFields: input.customFields ?? savedTemplate?.customFields ?? [],
+          automationRules:
+            input.automationRules ??
+            savedTemplate?.automationRules ??
+            DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })),
           teamMembers: [],
           createdAt: now,
           updatedAt: now,
         };
         store.projects.push(project);
 
-        if (input.applyTemplate) {
+        if (savedTemplate) {
+          savedTemplate.tasks.forEach((t, idx) => {
+            store.tasks.push({
+              id: makeId('tsk'),
+              projectId: id,
+              title: t.title,
+              description: t.description,
+              phase: t.phase || initialPhaseId,
+              status: 'todo',
+              priority: t.priority,
+              owner: '',
+              assignee: '',
+              startDate: '',
+              dueDate: '',
+              subtasks: (t.subtasks ?? []).map((st) => ({
+                ...st,
+                id: makeId('sub'),
+                isCompleted: false,
+              })),
+              tags: [...(t.tags ?? [])],
+              isMilestone: Boolean(t.isMilestone),
+              dependsOn: [],
+              sortOrder: idx,
+              comments: [],
+              activities: [],
+              customFields: { ...(t.customFields ?? {}) },
+              createdAt: now,
+              updatedAt: now,
+            });
+          });
+        } else if (input.applyTemplate) {
           const bp = getBlueprintForCategory(project.category);
           for (const t of bp.tasks) {
             store.tasks.push({
@@ -429,6 +482,11 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
           targetGoLive: input.targetGoLive ?? existing.targetGoLive,
           techStack: input.techStack ?? existing.techStack,
           customPhases: nextCustomPhases,
+          customFields: input.customFields ?? existing.customFields ?? [],
+          automationRules:
+            input.automationRules ??
+            existing.automationRules ??
+            DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })),
           teamMembers: input.teamMembers ?? existing.teamMembers,
           updatedAt: now,
         };
@@ -543,9 +601,25 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
     },
 
     tasks: {
+      listAll: async (): Promise<CrossProjectTask[]> => {
+        const store = loadStore();
+        const projectMap = new Map(store.projects.map((p) => [p.id, p]));
+        return store.tasks
+          .map((t) => {
+            const prj = projectMap.get(t.projectId);
+            return {
+              ...t,
+              projectName: prj?.name ?? 'Unknown Project',
+              projectCode: prj?.code ?? '',
+              projectPhases: prj?.customPhases ?? [],
+            };
+          })
+          .sort((a, b) => (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99'));
+      },
       create: async (input) => {
         const store = loadStore();
         const now = nowIso();
+        const prjTasksCount = store.tasks.filter((t) => t.projectId === input.projectId).length;
         const task: Task = {
           id: makeId('tsk'),
           projectId: input.projectId,
@@ -560,6 +634,20 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
           dueDate: (input.dueDate ?? '').trim(),
           subtasks: input.subtasks ?? [],
           tags: input.tags ?? [],
+          isMilestone: Boolean(input.isMilestone),
+          dependsOn: input.dependsOn ?? [],
+          sortOrder: input.sortOrder ?? prjTasksCount,
+          comments: [],
+          activities: [
+            {
+              id: makeId('act'),
+              actor: 'Team',
+              action: 'created',
+              detail: input.title.trim(),
+              createdAt: now,
+            },
+          ],
+          customFields: input.customFields ?? {},
           createdAt: now,
           updatedAt: now,
         };
@@ -573,20 +661,97 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
         const store = loadStore();
         const idx = store.tasks.findIndex((t) => t.id === input.id);
         if (idx < 0) return null;
+        const existing = store.tasks[idx];
+        const prj = store.projects.find((p) => p.id === existing.projectId);
         const now = nowIso();
-        const updated: Task = {
-          ...store.tasks[idx],
-          ...input,
+        const { next } = applyTaskUpdateWithRules(
+          existing,
+          input,
+          prj?.automationRules ?? DEFAULT_AUTOMATION_RULES,
+          now
+        );
+        store.tasks[idx] = next;
+        saveStore(store, 'tasks:update');
+        return next;
+      },
+      duplicate: async (taskId) => {
+        const store = loadStore();
+        const src = store.tasks.find((t) => t.id === taskId);
+        if (!src) return null;
+        const now = nowIso();
+        const copy: Task = {
+          ...src,
+          id: makeId('tsk'),
+          title: `${src.title} (Copy)`,
+          status: 'todo',
+          subtasks: (src.subtasks ?? []).map((st) => ({
+            ...st,
+            id: makeId('sub'),
+            isCompleted: false,
+          })),
+          comments: [],
+          activities: [
+            {
+              id: makeId('act'),
+              actor: 'Team',
+              action: 'created',
+              detail: `Duplicated from ${src.title}`,
+              createdAt: now,
+            },
+          ],
+          sortOrder: (src.sortOrder ?? 0) + 1,
+          createdAt: now,
           updatedAt: now,
         };
-        store.tasks[idx] = updated;
-        saveStore(store, 'tasks:update');
-        return updated;
+        store.tasks.push(copy);
+        saveStore(store, 'tasks:create');
+        return copy;
       },
       delete: async (taskId) => {
         const store = loadStore();
         store.tasks = store.tasks.filter((t) => t.id !== taskId);
         saveStore(store, 'tasks:delete');
+        return true;
+      },
+    },
+
+    templates: {
+      list: async () => loadStore().templates,
+      saveFromProject: async ({ projectId, name, description }) => {
+        const store = loadStore();
+        const project = store.projects.find((p) => p.id === projectId);
+        if (!project) return null;
+        const tasks = store.tasks
+      .filter((t) => t.projectId === projectId)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.createdAt.localeCompare(b.createdAt));
+        const tpl: ProjectTemplate = {
+          id: makeId('tpl'),
+          name: name.trim() || `${project.name} Template`,
+          description: (description ?? '').trim() || project.description,
+          category: project.category,
+          customPhases: project.customPhases,
+          customFields: project.customFields ?? [],
+          automationRules: project.automationRules ?? DEFAULT_AUTOMATION_RULES,
+          tasks: tasks.map((t) => ({
+            title: t.title,
+            description: t.description,
+            phase: t.phase,
+            priority: t.priority,
+            isMilestone: Boolean(t.isMilestone),
+            subtasks: (t.subtasks ?? []).map((st) => ({ ...st, isCompleted: false })),
+            tags: [...t.tags],
+            customFields: { ...(t.customFields ?? {}) },
+          })),
+          createdAt: nowIso(),
+        };
+        store.templates.unshift(tpl);
+        saveStore(store, 'templates:save');
+        return tpl;
+      },
+      delete: async (templateId) => {
+        const store = loadStore();
+        store.templates = store.templates.filter((t) => t.id !== templateId);
+        saveStore(store, 'templates:delete');
         return true;
       },
     },
@@ -846,6 +1011,7 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
             documents: parsed.documents ?? [],
             guidelines: parsed.guidelines ?? [],
             aiMessages: parsed.aiMessages ?? [],
+            templates: Array.isArray(parsed.templates) ? parsed.templates : [],
             settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
           },
           'db:restore'

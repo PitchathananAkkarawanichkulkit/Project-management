@@ -560,4 +560,122 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
       await handle.close();
     }
   });
+
+  it('supports Milestones, Dependencies, Comments/Activity, Custom Fields, Automation Rules, Duplicate Task, Templates, and Cross-Project My Tasks', async () => {
+    const dbPath = createTempDbPath();
+    const db = new VoxPilotDatabase(dbPath);
+    await db.init();
+
+    const p1Phase = createCustomPhaseDefinition('Design', 'งานออกแบบ', 'Design');
+    const created = db.createProject({
+      name: 'Product Launch 2027',
+      code: 'PRD-27',
+      category: 'product',
+      description: 'Launch workflow',
+      clientName: 'Internal',
+      targetGoLive: '2027-03-01',
+      techStack: 'Web',
+      applyTemplate: false,
+      customPhases: [p1Phase],
+      customFields: [{ id: 'cf_budget', name: 'งบประมาณ', type: 'number', unit: 'บาท' }],
+    });
+
+    const t1 = db.createTask({
+      projectId: created.project.id,
+      title: 'Finalize Spec',
+      phase: p1Phase.id,
+      priority: 'high',
+      owner: 'Nida',
+      isMilestone: true,
+      subtasks: [
+        { id: 's1', title: 'Draft', owner: 'Nida', isCompleted: false },
+        { id: 's2', title: 'Review', owner: 'Somchai', isCompleted: false },
+      ],
+      customFields: { cf_budget: '15000' },
+    });
+
+    const t2 = db.createTask({
+      projectId: created.project.id,
+      title: 'Build Prototype',
+      phase: p1Phase.id,
+      priority: 'medium',
+      owner: 'Somchai',
+      dependsOn: [t1.id],
+      customFields: { cf_budget: '25000' },
+    });
+
+    // Workflow rule 1: completing all subtasks auto-marks parent task Done & logs activity
+    const afterSubDone = db.updateTask({
+      id: t1.id,
+      subtasks: [
+        { id: 's1', title: 'Draft', owner: 'Nida', isCompleted: true },
+        { id: 's2', title: 'Review', owner: 'Somchai', isCompleted: true },
+      ],
+      actor: 'Nida',
+    })!;
+    expect(afterSubDone.status).toBe('done');
+    expect(afterSubDone.isMilestone).toBe(true);
+    expect((afterSubDone.activities ?? []).some((a) => a.action === 'rule')).toBe(true);
+
+    // Workflow rule 3: moving task to Hold auto-adds #Blocked tag + comments persist
+    const afterHold = db.updateTask({
+      id: t2.id,
+      status: 'hold',
+      comments: [
+        {
+          id: 'c1',
+          author: 'Somchai',
+          text: '@Nida รอข้อมูลสเปกเพิ่มเติมครับ',
+          mentions: ['Nida'],
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      actor: 'Somchai',
+    })!;
+    expect(afterHold.tags).toContain('Blocked');
+    expect(afterHold.comments?.length).toBe(1);
+    expect(afterHold.dependsOn).toEqual([t1.id]);
+
+    // Duplicate task clones subtasks reset to incomplete & preserves custom fields
+    const dup = db.duplicateTask(t1.id)!;
+    expect(dup.title).toBe('Finalize Spec (Copy)');
+    expect(dup.status).toBe('todo');
+    expect(dup.subtasks.every((s) => !s.isCompleted)).toBe(true);
+    expect(dup.customFields?.cf_budget).toBe('15000');
+
+    // Cross-project listAllTasks returns project metadata
+    const allCross = db.listAllTasks();
+    expect(allCross.length).toBe(3);
+    expect(allCross[0].projectCode).toBe('PRD-27');
+
+    // Save project as template & instantiate a new project from that template
+    const tpl = db.saveProjectAsTemplate(created.project.id, 'Standard Launch Template')!;
+    expect(tpl.customPhases.length).toBe(1);
+    expect(tpl.customFields.length).toBe(1);
+    expect(tpl.tasks.length).toBe(3);
+
+    const clonedPrj = db.createProject({
+      name: 'Product Launch Q2',
+      code: 'PRD-Q2',
+      category: 'product',
+      description: '',
+      clientName: '',
+      targetGoLive: '',
+      techStack: '',
+      applyTemplate: false,
+      templateId: tpl.id,
+    });
+    expect(clonedPrj.project.customPhases.length).toBe(1);
+    expect(clonedPrj.project.customFields?.length).toBe(1);
+    expect(clonedPrj.tasks.length).toBe(3);
+    expect(clonedPrj.tasks.every((t) => t.status === 'todo')).toBe(true);
+
+    // Verify full persistence after DB reload
+    const db2 = new VoxPilotDatabase(dbPath);
+    await db2.init();
+    expect(db2.listTemplates().length).toBe(1);
+    const reloaded = db2.getProjectBundle(created.project.id)!;
+    expect(reloaded.tasks.find((t) => t.id === t2.id)?.comments?.[0]?.text).toContain('@Nida');
+    expect(reloaded.tasks.find((t) => t.id === t1.id)?.customFields?.cf_budget).toBe('15000');
+  });
 });

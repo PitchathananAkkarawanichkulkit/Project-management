@@ -8,12 +8,14 @@ import type {
   CreateDocInput,
   CreateProjectInput,
   CreateTaskInput,
+  CrossProjectTask,
   DocumentAnalysisPlan,
   DocumentItem,
   GuidelineItem,
   ImportedFilePayload,
   LiveSyncEvent,
   ProjectDetailBundle,
+  ProjectTemplate,
   ProjectWithStats,
   ShareInfo,
   Task,
@@ -36,9 +38,20 @@ export interface VoxPilotBridge {
     exportExcel: (projectId: string) => Promise<{ saved: boolean; filePath?: string }>;
   };
   tasks: {
+    listAll: () => Promise<CrossProjectTask[]>;
     create: (input: CreateTaskInput) => Promise<Task>;
     update: (input: UpdateTaskInput) => Promise<Task | null>;
+    duplicate: (taskId: string) => Promise<Task | null>;
     delete: (taskId: string) => Promise<boolean>;
+  };
+  templates: {
+    list: () => Promise<ProjectTemplate[]>;
+    saveFromProject: (payload: {
+      projectId: string;
+      name: string;
+      description?: string;
+    }) => Promise<ProjectTemplate | null>;
+    delete: (templateId: string) => Promise<boolean>;
   };
   docs: {
     create: (input: CreateDocInput) => Promise<DocumentItem>;
@@ -98,9 +111,16 @@ const api: VoxPilotBridge = {
     exportExcel: (projectId) => ipcRenderer.invoke('projects:exportExcel', projectId),
   },
   tasks: {
+    listAll: () => ipcRenderer.invoke('tasks:listAll'),
     create: (input) => ipcRenderer.invoke('tasks:create', input),
     update: (input) => ipcRenderer.invoke('tasks:update', input),
+    duplicate: (taskId) => ipcRenderer.invoke('tasks:duplicate', taskId),
     delete: (taskId) => ipcRenderer.invoke('tasks:delete', taskId),
+  },
+  templates: {
+    list: () => ipcRenderer.invoke('templates:list'),
+    saveFromProject: (payload) => ipcRenderer.invoke('templates:saveFromProject', payload),
+    delete: (templateId) => ipcRenderer.invoke('templates:delete', templateId),
   },
   docs: {
     create: (input) => ipcRenderer.invoke('docs:create', input),

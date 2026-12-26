@@ -422,11 +422,22 @@ export async function startWebServer(options?: {
         }
 
         // Tasks
+        if (method === 'GET' && pathname === '/api/tasks') {
+          return sendJson(res, 200, db.listAllTasks());
+        }
         if (method === 'POST' && pathname === '/api/tasks') {
           const input = await readJsonBody<CreateTaskInput>(req);
           const created = db.createTask(input);
           broadcastEvent({ type: 'sync', reason: 'tasks:create', projectId: created.projectId });
           return sendJson(res, 201, created);
+        }
+        const taskDuplicateMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/duplicate$/);
+        if (method === 'POST' && taskDuplicateMatch) {
+          const dup = db.duplicateTask(taskDuplicateMatch[1]);
+          if (dup) {
+            broadcastEvent({ type: 'sync', reason: 'tasks:create', projectId: dup.projectId });
+          }
+          return sendJson(res, dup ? 201 : 404, dup);
         }
         const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)$/);
         if (taskMatch) {
@@ -441,6 +452,31 @@ export async function startWebServer(options?: {
             broadcastEvent({ type: 'sync', reason: 'tasks:delete' });
             return sendJson(res, 200, { deleted });
           }
+        }
+
+        // Project Templates
+        if (method === 'GET' && pathname === '/api/templates') {
+          return sendJson(res, 200, db.listTemplates());
+        }
+        if (method === 'POST' && pathname === '/api/templates') {
+          const payload = await readJsonBody<{
+            projectId: string;
+            name: string;
+            description?: string;
+          }>(req);
+          const created = db.saveProjectAsTemplate(
+            payload.projectId,
+            payload.name,
+            payload.description
+          );
+          broadcastEvent({ type: 'sync', reason: 'templates:save' });
+          return sendJson(res, created ? 201 : 404, created);
+        }
+        const templateMatch = pathname.match(/^\/api\/templates\/([^/]+)$/);
+        if (method === 'DELETE' && templateMatch) {
+          const deleted = db.deleteTemplate(templateMatch[1]);
+          broadcastEvent({ type: 'sync', reason: 'templates:delete' });
+          return sendJson(res, 200, { deleted });
         }
 
         // Documents & Importer

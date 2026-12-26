@@ -10,20 +10,26 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
+  Diamond,
   Edit2,
   Flame,
   GripVertical,
   ListChecks,
+  Lock,
+  MessageSquare,
   Plus,
   Square,
   Trash2,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
 import { priorityLabel, statusLabel, tr } from '@shared/i18n';
 import type {
   AppLanguage,
+  CustomFieldDefinition,
   PhaseDefinition,
   ProjectPhase,
   Task,
@@ -83,30 +89,51 @@ function toIsoDate(d: Date): string {
 interface TaskTableViewProps {
   lang: AppLanguage;
   phases: PhaseDefinition[];
+  customFields?: CustomFieldDefinition[];
   tasks: Task[];
   highlightedTaskId?: string | null;
   onEditTask: (task: Task) => void;
   onCreateTaskInPhase?: (phase: ProjectPhase, title: string) => Promise<void>;
   onOpenManagePhases?: () => void;
   onUpdateTask: (input: UpdateTaskInput) => Promise<void>;
+  onDuplicateTask?: (taskId: string) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
 }
 
-type SortKey = 'title' | 'phase' | 'status' | 'priority' | 'owner' | 'startDate' | 'dueDate';
+type SortKey =
+  | 'manual'
+  | 'title'
+  | 'phase'
+  | 'status'
+  | 'priority'
+  | 'owner'
+  | 'startDate'
+  | 'dueDate';
+
+function addDaysToIso(isoDate: string, delta: number): string {
+  const base =
+    isoDate && /^\d{4}-\d{2}-\d{2}/.test(isoDate)
+      ? new Date(`${isoDate.slice(0, 10)}T00:00:00`)
+      : new Date();
+  base.setDate(base.getDate() + delta);
+  return toIsoDate(base);
+}
 
 export const TaskTableView: React.FC<TaskTableViewProps> = ({
   lang,
   phases,
+  customFields = [],
   tasks,
   highlightedTaskId,
   onEditTask,
   onCreateTaskInPhase,
   onOpenManagePhases,
   onUpdateTask,
+  onDuplicateTask,
   onDeleteTask,
 }) => {
   const [groupBySection, setGroupBySection] = useState(true);
-  const [sortKey, setSortKey] = useState<SortKey>('dueDate');
+  const [sortKey, setSortKey] = useState<SortKey>('manual');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
@@ -114,6 +141,22 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   const [savingSection, setSavingSection] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverPhase, setDragOverPhase] = useState<ProjectPhase | null>(null);
+  const [dragOverTaskId, setDragOverTaskId] = useState<string | null>(null);
+
+  // Inline Title / Owner editing
+  const [inlineEditTitleId, setInlineEditTitleId] = useState<string | null>(null);
+  const [inlineEditTitleValue, setInlineEditTitleValue] = useState('');
+  const [inlineEditOwnerId, setInlineEditOwnerId] = useState<string | null>(null);
+  const [inlineEditOwnerValue, setInlineEditOwnerValue] = useState('');
+
+  // Multi-select & Floating Bulk Action Bar
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
+  const [bulkOwner, setBulkOwner] = useState('');
+  const [runningBulk, setRunningBulk] = useState(false);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const totalCols = (groupBySection ? 8 : 9) + customFields.length;
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -129,6 +172,9 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
     list.sort((a, b) => {
       let cmp = 0;
       switch (sortKey) {
+        case 'manual':
+          cmp = (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.createdAt.localeCompare(b.createdAt);
+          break;
         case 'title':
           cmp = a.title.localeCompare(b.title);
           break;
@@ -160,6 +206,86 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   };
 
   const sortedTasks = useMemo(() => sortTaskList(tasks), [tasks, sortKey, sortDir, phases]);
+
+  const toggleSelectTask = (taskId: string, shiftKey: boolean) => {
+    if (shiftKey && lastSelectedId) {
+      const orderedIds = sortedTasks.map((t) => t.id);
+      const a = orderedIds.indexOf(lastSelectedId);
+      const b = orderedIds.indexOf(taskId);
+      if (a >= 0 && b >= 0) {
+        const [start, end] = a < b ? [a, b] : [b, a];
+        const range = orderedIds.slice(start, end + 1);
+        setSelectedIds((prev) => Array.from(new Set([...prev, ...range])));
+        setLastSelectedId(taskId);
+        return;
+      }
+    }
+    setSelectedIds((prev) =>
+      prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]
+    );
+    setLastSelectedId(taskId);
+  };
+
+  const handleReorderDropOnRow = async (draggedId: string, targetTask: Task) => {
+    if (!draggedId || draggedId === targetTask.id) return;
+    const dragged = tasks.find((t) => t.id === draggedId);
+    if (!dragged) return;
+    const targetPhase = targetTask.phase;
+    const siblings = sortTaskList(
+      tasks.filter((t) => t.phase === targetPhase && t.id !== draggedId)
+    );
+    const targetIndex = siblings.findIndex((t) => t.id === targetTask.id);
+    const nextOrderList = [...siblings];
+    nextOrderList.splice(targetIndex < 0 ? nextOrderList.length : targetIndex, 0, {
+      ...dragged,
+      phase: targetPhase,
+    });
+    setSortKey('manual');
+    setSortDir('asc');
+    for (let idx = 0; idx < nextOrderList.length; idx++) {
+      const item = nextOrderList[idx];
+      const needsPhase = item.id === draggedId && dragged.phase !== targetPhase;
+      const needsOrder = (item.sortOrder ?? idx) !== idx;
+      if (needsPhase || needsOrder) {
+        await onUpdateTask({
+          id: item.id,
+          ...(needsPhase ? { phase: targetPhase } : {}),
+          sortOrder: idx,
+        });
+      }
+    }
+  };
+
+  const runBulkAction = async (fn: (task: Task) => Promise<void>) => {
+    if (runningBulk || selectedIds.length === 0) return;
+    setRunningBulk(true);
+    try {
+      const targets = tasks.filter((t) => selectedSet.has(t.id));
+      for (const t of targets) {
+        await fn(t);
+      }
+      setSelectedIds([]);
+      setBulkOwner('');
+    } finally {
+      setRunningBulk(false);
+    }
+  };
+
+  const commitInlineTitle = async (task: Task) => {
+    const clean = inlineEditTitleValue.trim();
+    setInlineEditTitleId(null);
+    if (clean && clean !== task.title) {
+      await onUpdateTask({ id: task.id, title: clean });
+    }
+  };
+
+  const commitInlineOwner = async (task: Task) => {
+    const clean = inlineEditOwnerValue.trim();
+    setInlineEditOwnerId(null);
+    if (clean !== task.owner) {
+      await onUpdateTask({ id: task.id, owner: clean });
+    }
+  };
 
   const handleToggleSubtask = async (task: Task, subId: string) => {
     const nextSubs = (task.subtasks ?? []).map((st) =>
@@ -207,23 +333,52 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
     const isDone = task.status === 'done';
     const dueDays = !isDone ? daysUntilDate(task.dueDate) : null;
     const isOverdue = dueDays !== null && dueDays < 0;
+    const isSelected = selectedSet.has(task.id);
+    const isRowDragOver = dragOverTaskId === task.id && draggingId !== task.id;
+    const unresolvedDeps = (task.dependsOn ?? [])
+      .map((depId) => tasks.find((t) => t.id === depId))
+      .filter((dep): dep is Task => Boolean(dep && dep.status !== 'done'));
+    const commentCount = task.comments?.length ?? 0;
 
     return (
       <React.Fragment key={task.id}>
         <tr
-          draggable={groupBySection}
+          draggable={inlineEditTitleId !== task.id && inlineEditOwnerId !== task.id}
           onDragStart={(e) => {
             e.dataTransfer.setData('text/plain', task.id);
             e.dataTransfer.effectAllowed = 'move';
             setDraggingId(task.id);
           }}
+          onDragOver={(e) => {
+            if (!draggingId || draggingId === task.id) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (dragOverTaskId !== task.id) setDragOverTaskId(task.id);
+          }}
+          onDragLeave={() => {
+            if (dragOverTaskId === task.id) setDragOverTaskId(null);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const dId = e.dataTransfer.getData('text/plain') || draggingId;
+            setDragOverTaskId(null);
+            setDragOverPhase(null);
+            setDraggingId(null);
+            if (dId) void handleReorderDropOnRow(dId, task);
+          }}
           onDragEnd={() => {
             setDraggingId(null);
             setDragOverPhase(null);
+            setDragOverTaskId(null);
           }}
           className={`group transition ${
-            draggingId === task.id
+            isRowDragOver
+              ? 'border-t-2 border-t-[var(--theme-sidebar)] bg-[var(--theme-panel)]/60'
+              : draggingId === task.id
               ? 'opacity-45 bg-[var(--theme-panel)]'
+              : isSelected
+              ? 'bg-[var(--theme-panel)]/80'
               : isHighlighted
               ? 'bg-[var(--theme-panel)]'
               : isOverdue
@@ -231,12 +386,25 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
               : 'hover:bg-[#FAF9FF]'
           }`}
         >
+          {/* Multi-select checkbox */}
+          <td className="w-8 pl-3 pr-1 py-2 align-middle">
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => {}}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleSelectTask(task.id, e.shiftKey);
+              }}
+              aria-label={`Select ${task.title}`}
+              className="h-3.5 w-3.5 cursor-pointer accent-[var(--theme-sidebar)]"
+            />
+          </td>
+
           {/* Title + Check Circle + Subtask toggle */}
           <td className="px-3 py-2 align-middle">
             <div className="flex items-center gap-2">
-              {groupBySection && (
-                <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300 opacity-0 group-hover:opacity-100 transition" />
-              )}
+              <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300 opacity-0 group-hover:opacity-100 transition" />
               {subs.length > 0 ? (
                 <button
                   type="button"
@@ -276,17 +444,45 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 <Check className="h-3 w-3 stroke-[3]" />
               </button>
 
+              {task.isMilestone && (
+                <span title="Milestone" className="shrink-0">
+                  <Diamond className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                </span>
+              )}
+
               <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => onEditTask(task)}
-                    className={`text-left font-semibold leading-snug hover:text-[var(--theme-sidebar)] transition ${
-                      isDone ? 'text-slate-400 line-through' : 'text-[#232240]'
-                    }`}
-                  >
-                    {task.title}
-                  </button>
+                <div className="min-w-0 flex-1">
+                  {inlineEditTitleId === task.id ? (
+                    <input
+                      autoFocus
+                      value={inlineEditTitleValue}
+                      onChange={(e) => setInlineEditTitleValue(e.target.value)}
+                      onBlur={() => void commitInlineTitle(task)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void commitInlineTitle(task);
+                        } else if (e.key === 'Escape') {
+                          setInlineEditTitleId(null);
+                        }
+                      }}
+                      className="w-full rounded-lg border border-[var(--theme-sidebar)] bg-white px-2 py-0.5 text-xs font-semibold text-[#232240] focus:outline-none"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInlineEditTitleId(task.id);
+                        setInlineEditTitleValue(task.title);
+                      }}
+                      title={tr(lang, 'คลิกเพื่อแก้ไขชื่อทันที', 'Click to edit title inline')}
+                      className={`text-left font-semibold leading-snug hover:text-[var(--theme-sidebar)] transition ${
+                        isDone ? 'text-slate-400 line-through' : 'text-[#232240]'
+                      }`}
+                    >
+                      {task.title}
+                    </button>
+                  )}
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     {subs.length > 0 && (
                       <button
@@ -298,6 +494,25 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                       >
                         <ListChecks className="h-2.5 w-2.5" />
                         {doneSubs}/{subs.length}
+                      </button>
+                    )}
+                    {unresolvedDeps.length > 0 && (
+                      <span
+                        title={unresolvedDeps.map((d) => d.title).join(', ')}
+                        className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600"
+                      >
+                        <Lock className="h-2.5 w-2.5" />
+                        {tr(lang, `รอ ${unresolvedDeps.length}`, `Wait ${unresolvedDeps.length}`)}
+                      </span>
+                    )}
+                    {commentCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onEditTask(task)}
+                        className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-200"
+                      >
+                        <MessageSquare className="h-2.5 w-2.5" />
+                        {commentCount}
                       </button>
                     )}
                     {isOverdue && (
@@ -398,38 +613,64 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
             </select>
           </td>
 
-          {/* Owner / Assignee */}
+          {/* Owner / Assignee (Inline Editable) */}
           <td className="px-3 py-2 align-middle">
-            <div className="flex items-center gap-1.5">
-              {task.owner || task.assignee ? (
-                <>
-                  <span
-                    style={{ backgroundColor: 'var(--theme-sidebar)' }}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9.5px] font-bold text-white"
-                  >
-                    {(task.owner || task.assignee).slice(0, 2).toUpperCase()}
+            {inlineEditOwnerId === task.id ? (
+              <input
+                autoFocus
+                list="pm-team-owners"
+                value={inlineEditOwnerValue}
+                onChange={(e) => setInlineEditOwnerValue(e.target.value)}
+                onBlur={() => void commitInlineOwner(task)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void commitInlineOwner(task);
+                  } else if (e.key === 'Escape') {
+                    setInlineEditOwnerId(null);
+                  }
+                }}
+                placeholder={tr(lang, 'พิมพ์ชื่อ Owner...', 'Owner name...')}
+                className="w-28 rounded-lg border border-[var(--theme-sidebar)] bg-white px-2 py-1 text-[11px] font-medium text-[#232240] focus:outline-none"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setInlineEditOwnerId(task.id);
+                  setInlineEditOwnerValue(task.owner || '');
+                }}
+                title={tr(lang, 'คลิกเพื่อเปลี่ยน Owner ทันที', 'Click to edit Owner inline')}
+                className="flex items-center gap-1.5 text-left hover:opacity-80"
+              >
+                {task.owner || task.assignee ? (
+                  <>
+                    <span
+                      style={{ backgroundColor: 'var(--theme-sidebar)' }}
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9.5px] font-bold text-white"
+                    >
+                      {(task.owner || task.assignee).slice(0, 2).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 leading-tight">
+                      {task.owner && (
+                        <div className="truncate max-w-[100px] text-[11px] font-semibold text-[#232240]">
+                          {task.owner}
+                        </div>
+                      )}
+                      {task.assignee && (
+                        <div className="truncate max-w-[100px] text-[10px] text-slate-400">
+                          {task.assignee}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-[11px] text-slate-300 hover:text-slate-500">
+                    + {tr(lang, 'กำหนด Owner', 'Assign')}
                   </span>
-                  <div className="min-w-0 leading-tight">
-                    {task.owner && (
-                      <div className="truncate text-[11px] font-semibold text-[#232240]">
-                        {task.owner}
-                      </div>
-                    )}
-                    {task.assignee && (
-                      <div className="truncate text-[10px] text-slate-400">{task.assignee}</div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onEditTask(task)}
-                  className="text-[11px] text-slate-300 hover:text-slate-500"
-                >
-                  + {tr(lang, 'กำหนด Owner', 'Assign')}
-                </button>
-              )}
-            </div>
+                )}
+              </button>
+            )}
           </td>
 
           {/* Start Date */}
@@ -454,9 +695,66 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
             />
           </td>
 
+          {/* Custom Field Inline Cells */}
+          {customFields.map((cf) => {
+            const val = task.customFields?.[cf.id] ?? '';
+            return (
+              <td key={cf.id} className="px-3 py-2 align-middle">
+                {cf.type === 'select' ? (
+                  <select
+                    value={val}
+                    onChange={(e) =>
+                      void onUpdateTask({
+                        id: task.id,
+                        customFields: { ...(task.customFields ?? {}), [cf.id]: e.target.value },
+                      })
+                    }
+                    className="max-w-[115px] rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[11px] text-slate-700 hover:border-slate-200 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                  >
+                    <option value="">—</option>
+                    {(cf.options ?? []).map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type={cf.type === 'number' ? 'number' : 'text'}
+                    defaultValue={val}
+                    key={`${task.id}_${cf.id}_${val}`}
+                    onBlur={(e) => {
+                      if (e.target.value !== val) {
+                        void onUpdateTask({
+                          id: task.id,
+                          customFields: { ...(task.customFields ?? {}), [cf.id]: e.target.value },
+                        });
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                    }}
+                    placeholder="—"
+                    className="w-24 rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[11px] text-slate-700 hover:border-slate-200 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                  />
+                )}
+              </td>
+            );
+          })}
+
           {/* Actions */}
           <td className="px-3 py-2 align-middle text-right">
-            <div className="inline-flex items-center gap-1">
+            <div className="inline-flex items-center gap-0.5">
+              {onDuplicateTask && (
+                <button
+                  type="button"
+                  onClick={() => void onDuplicateTask(task.id)}
+                  title={tr(lang, 'คัดลอกงาน', 'Duplicate task')}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-[var(--theme-panel)] hover:text-[var(--theme-sidebar)]"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onEditTask(task)}
@@ -481,7 +779,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
         {isExpanded &&
           subs.map((st) => (
             <tr key={st.id} className="bg-[#FCFBFF]">
-              <td colSpan={groupBySection ? 3 : 4} className="py-1.5 pl-14 pr-3">
+              <td colSpan={groupBySection ? 4 : 5} className="py-1.5 pl-16 pr-3">
                 <button
                   type="button"
                   onClick={() => void handleToggleSubtask(task, st.id)}
@@ -505,7 +803,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                   </span>
                 </button>
               </td>
-              <td colSpan={4} className="px-3 py-1.5">
+              <td colSpan={Math.max(1, totalCols - (groupBySection ? 4 : 5))} className="px-3 py-1.5">
                 {st.owner && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
                     <UserCheck className="h-2.5 w-2.5" />
@@ -520,10 +818,10 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   };
 
   return (
-    <div className="soft-card overflow-hidden">
+    <div className="soft-card relative overflow-hidden">
       {/* List Mode Switcher Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EEF8] bg-[#FAF9FF] px-4 py-2 text-xs">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setGroupBySection(true)}
@@ -546,20 +844,43 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
           >
             {tr(lang, 'ตารางรวมทั้งหมด (Flat List)', 'Flat Table')}
           </button>
+          {sortKey !== 'manual' && (
+            <button
+              type="button"
+              onClick={() => {
+                setSortKey('manual');
+                setSortDir('asc');
+              }}
+              className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-slate-500 hover:text-[var(--theme-sidebar)]"
+            >
+              {tr(lang, 'กลับลำดับลากเอง', 'Manual Order')}
+            </button>
+          )}
         </div>
         <span className="text-[11px] text-slate-400">
           {tr(
             lang,
-            'กดวงกลม ✓ เพื่อจบงานทันที · คลิกชื่องานเพื่อเปิดแผงรายละเอียดด้านขวา · ลากแถวข้ามเฟสได้',
-            'Click ○ to complete · Click any task for Right Detail Drawer · Drag rows across sections'
+            'คลิกชื่องาน/Owner เพื่อแก้ทันที · ลากสลับแถวหรือข้ามเฟสได้ · ติ๊กเลือกหลายงานได้ (Shift+Click)',
+            'Click title/Owner to edit inline · Drag to reorder · Shift+Click for bulk actions'
           )}
         </span>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[960px] border-collapse text-xs">
+        <table className="w-full min-w-[980px] border-collapse text-xs">
           <thead>
             <tr className="border-b border-[#ECEAF6] bg-white">
+              <th className="w-8 pl-3 pr-1 py-2.5 text-left">
+                <input
+                  type="checkbox"
+                  checked={tasks.length > 0 && selectedIds.length === tasks.length}
+                  onChange={(e) =>
+                    setSelectedIds(e.target.checked ? tasks.map((t) => t.id) : [])
+                  }
+                  aria-label="Select all tasks"
+                  className="h-3.5 w-3.5 cursor-pointer accent-[var(--theme-sidebar)]"
+                />
+              </th>
               <ThBtn
                 label={tr(lang, 'ชื่องาน & งานย่อย', 'Task Name')}
                 col="title"
@@ -571,6 +892,15 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
               <ThBtn label={tr(lang, 'Owner / ผู้รับผิดชอบ', 'Assignee')} col="owner" />
               <ThBtn label={tr(lang, 'วันที่เริ่ม', 'Start')} col="startDate" />
               <ThBtn label={tr(lang, 'กำหนดส่ง', 'Due Date')} col="dueDate" />
+              {customFields.map((cf) => (
+                <th
+                  key={cf.id}
+                  className="px-3 py-2.5 text-left text-[11px] font-bold text-[#5C6682] whitespace-nowrap"
+                >
+                  {cf.name}
+                  {cf.unit ? ` (${cf.unit})` : ''}
+                </th>
+              ))}
               <th className="px-3 py-2.5 text-right text-[11px] font-bold text-[#5C6682]">
                 {tr(lang, 'จัดการ', 'Actions')}
               </th>
@@ -615,7 +945,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                         isOver ? 'bg-[var(--theme-panel)] ring-2 ring-inset ring-[var(--theme-sidebar)]' : 'bg-[#F8F7FC]'
                       }`}
                     >
-                      <td colSpan={7} className="px-3 py-2">
+                      <td colSpan={totalCols} className="px-3 py-2">
                         <div className="flex items-center justify-between gap-2">
                           <button
                             type="button"
@@ -653,7 +983,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                         {/* Rapid-Fire Inline "+ Add task..." Row */}
                         {onCreateTaskInPhase && (
                           <tr className="border-b border-[#F2F0FA] bg-white hover:bg-[#FCFBFF]">
-                            <td colSpan={7} className="px-3 py-1.5 pl-12">
+                            <td colSpan={totalCols} className="px-3 py-1.5 pl-12">
                               <div className="flex items-center gap-2">
                                 <Plus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                 <input
@@ -692,6 +1022,34 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                             </td>
                           </tr>
                         )}
+                        {/* Numeric Custom Fields Section Summary Footer */}
+                        {customFields.some((cf) => cf.type === 'number') &&
+                          sectionTasks.length > 0 && (
+                            <tr className="bg-[#FAF9FF]/70 border-b border-[#ECEAF6] text-[10.5px] font-bold text-slate-500">
+                              <td colSpan={7} className="px-3 py-1.5 text-right">
+                                {tr(lang, 'สรุปยอดในเฟสนี้:', 'Section Sum:')}
+                              </td>
+                              {customFields.map((cf) => {
+                                if (cf.type !== 'number') {
+                                  return <td key={cf.id} className="px-3 py-1.5" />;
+                                }
+                                const sum = sectionTasks.reduce((acc, t) => {
+                                  const n = Number(t.customFields?.[cf.id] ?? '');
+                                  return Number.isFinite(n) ? acc + n : acc;
+                                }, 0);
+                                return (
+                                  <td
+                                    key={cf.id}
+                                    className="px-3 py-1.5 text-[var(--theme-sidebar)]"
+                                  >
+                                    {sum.toLocaleString()}
+                                    {cf.unit ? ` ${cf.unit}` : ''}
+                                  </td>
+                                );
+                              })}
+                              <td />
+                            </tr>
+                          )}
                       </>
                     )}
                   </React.Fragment>
@@ -740,7 +1098,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                           : 'bg-[#F8F7FC]'
                       }`}
                     >
-                      <td colSpan={7} className="px-3 py-2">
+                      <td colSpan={totalCols} className="px-3 py-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <button
                             type="button"
@@ -786,7 +1144,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                         {unassignedTasks.map(renderTaskRow)}
                         {onCreateTaskInPhase && (
                           <tr className="border-b border-[#F2F0FA] bg-white hover:bg-[#FCFBFF]">
-                            <td colSpan={7} className="px-3 py-1.5 pl-12">
+                            <td colSpan={totalCols} className="px-3 py-1.5 pl-12">
                               <div className="flex items-center gap-2">
                                 <Plus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                 <input
@@ -835,7 +1193,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
             <tbody className="divide-y divide-slate-100">
               {sortedTasks.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-10 text-center text-sm text-slate-400">
+                  <td colSpan={totalCols} className="p-10 text-center text-sm text-slate-400">
                     {tr(lang, 'ยังไม่มีงานตามตัวกรองที่เลือก', 'No tasks match the current filter')}
                   </td>
                 </tr>
@@ -846,6 +1204,126 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
           )}
         </table>
       </div>
+
+      {/* Floating Multi-Select Bulk Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="sticky bottom-3 z-30 mx-3 my-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#232240] px-4 py-2.5 text-xs text-white shadow-2xl">
+          <div className="flex items-center gap-2 font-bold">
+            <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--theme-hero)] px-2 text-[11px]">
+              {selectedIds.length}
+            </span>
+            <span>{tr(lang, 'รายการที่เลือก', 'selected')}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Bulk Status */}
+            <select
+              disabled={runningBulk}
+              value=""
+              onChange={(e) => {
+                const st = e.target.value as TaskStatus;
+                if (!st) return;
+                void runBulkAction((t) => onUpdateTask({ id: t.id, status: st }));
+              }}
+              className="rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white border border-white/15 focus:outline-none"
+            >
+              <option value="" className="text-slate-800">
+                {tr(lang, 'เปลี่ยนสถานะ...', 'Set Status...')}
+              </option>
+              <option value="todo" className="text-slate-800">{statusLabel('todo', lang)}</option>
+              <option value="pending" className="text-slate-800">{statusLabel('pending', lang)}</option>
+              <option value="in_progress" className="text-slate-800">{statusLabel('in_progress', lang)}</option>
+              <option value="hold" className="text-slate-800">{statusLabel('hold', lang)}</option>
+              <option value="done" className="text-slate-800">{statusLabel('done', lang)}</option>
+            </select>
+
+            {/* Bulk Move Phase */}
+            <select
+              disabled={runningBulk}
+              value=""
+              onChange={(e) => {
+                const ph = e.target.value;
+                if (ph === '__none__') return;
+                void runBulkAction((t) =>
+                  onUpdateTask({ id: t.id, phase: ph === '__unassigned__' ? '' : ph })
+                );
+              }}
+              className="rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white border border-white/15 focus:outline-none"
+            >
+              <option value="__none__" className="text-slate-800">
+                {tr(lang, 'ย้ายเฟส...', 'Move Phase...')}
+              </option>
+              <option value="__unassigned__" className="text-slate-800">
+                {tr(lang, 'ยังไม่ระบุเฟส', 'Unassigned')}
+              </option>
+              {phases.map((p) => (
+                <option key={p.id} value={p.id} className="text-slate-800">
+                  {p.shortLabel}
+                </option>
+              ))}
+            </select>
+
+            {/* Bulk Assign Owner */}
+            <div className="inline-flex items-center gap-1 rounded-full bg-white/10 pl-2.5 pr-1 py-0.5 border border-white/15">
+              <input
+                list="pm-team-owners"
+                value={bulkOwner}
+                onChange={(e) => setBulkOwner(e.target.value)}
+                placeholder={tr(lang, 'Owner...', 'Owner...')}
+                className="w-24 bg-transparent text-[11px] text-white placeholder:text-white/50 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={runningBulk || !bulkOwner.trim()}
+                onClick={() =>
+                  void runBulkAction((t) => onUpdateTask({ id: t.id, owner: bulkOwner.trim() }))
+                }
+                className="rounded-full bg-white/20 px-2 py-1 text-[10.5px] font-semibold hover:bg-white/30 disabled:opacity-35"
+              >
+                {tr(lang, 'ตั้ง', 'Set')}
+              </button>
+            </div>
+
+            {/* Bulk Shift Due Date +7 days */}
+            <button
+              type="button"
+              disabled={runningBulk}
+              onClick={() =>
+                void runBulkAction((t) =>
+                  onUpdateTask({
+                    id: t.id,
+                    dueDate: addDaysToIso(t.dueDate, 7),
+                    ...(t.startDate ? { startDate: addDaysToIso(t.startDate, 7) } : {}),
+                  })
+                )
+              }
+              className="rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold hover:bg-white/20 border border-white/15"
+            >
+              {tr(lang, 'เลื่อนส่ง +7 วัน', 'Shift +7d')}
+            </button>
+
+            {/* Bulk Delete */}
+            <button
+              type="button"
+              disabled={runningBulk}
+              onClick={() => void runBulkAction((t) => onDeleteTask(t.id))}
+              className="inline-flex items-center gap-1 rounded-full bg-rose-500/85 px-3 py-1.5 text-[11px] font-semibold hover:bg-rose-500"
+            >
+              <Trash2 className="h-3 w-3" />
+              {tr(lang, 'ลบที่เลือก', 'Delete')}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+              title={tr(lang, 'ยกเลิกการเลือก', 'Clear selection')}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -166,6 +166,7 @@ function createRemoteApiBridge(): VoxPilotBridge {
     },
 
     tasks: {
+      listAll: () => apiJson('/api/tasks'),
       create: (input) =>
         apiJson('/api/tasks', {
           method: 'POST',
@@ -176,9 +177,29 @@ function createRemoteApiBridge(): VoxPilotBridge {
           method: 'PATCH',
           body: JSON.stringify(input),
         }),
+      duplicate: (taskId) =>
+        apiJson(`/api/tasks/${encodeURIComponent(taskId)}/duplicate`, {
+          method: 'POST',
+        }),
       delete: async (taskId) => {
         const res = await apiJson<{ deleted: boolean }>(
           `/api/tasks/${encodeURIComponent(taskId)}`,
+          { method: 'DELETE' }
+        );
+        return Boolean(res.deleted);
+      },
+    },
+
+    templates: {
+      list: () => apiJson('/api/templates'),
+      saveFromProject: (payload) =>
+        apiJson('/api/templates', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+      delete: async (templateId) => {
+        const res = await apiJson<{ deleted: boolean }>(
+          `/api/templates/${encodeURIComponent(templateId)}`,
           { method: 'DELETE' }
         );
         return Boolean(res.deleted);
@@ -413,9 +434,16 @@ export function createWebBridge(): VoxPilotBridge {
       exportExcel: (id) => resolveBridge().then((b) => b.projects.exportExcel(id)),
     },
     tasks: {
+      listAll: () => resolveBridge().then((b) => b.tasks.listAll()),
       create: (input) => resolveBridge().then((b) => b.tasks.create(input)),
       update: (input) => resolveBridge().then((b) => b.tasks.update(input)),
+      duplicate: (id) => resolveBridge().then((b) => b.tasks.duplicate(id)),
       delete: (id) => resolveBridge().then((b) => b.tasks.delete(id)),
+    },
+    templates: {
+      list: () => resolveBridge().then((b) => b.templates.list()),
+      saveFromProject: (p) => resolveBridge().then((b) => b.templates.saveFromProject(p)),
+      delete: (id) => resolveBridge().then((b) => b.templates.delete(id)),
     },
     docs: {
       create: (input) => resolveBridge().then((b) => b.docs.create(input)),

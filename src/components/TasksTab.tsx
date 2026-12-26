@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   Calendar,
   CalendarDays,
   Check,
@@ -9,6 +10,8 @@ import {
   ChevronRight,
   Circle,
   Clock,
+  Copy,
+  Diamond,
   Edit2,
   FileSpreadsheet,
   FileUp,
@@ -19,27 +22,35 @@ import {
   Kanban,
   Layers,
   LayoutGrid,
+  Link2,
   ListChecks,
   ListTree,
+  Lock,
+  MessageSquare,
   PauseCircle,
   Plus,
   Save,
+  Send,
+  SlidersHorizontal,
   Square,
   Table2,
   Trash2,
   UserCheck,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
 import { priorityLabel, statusLabel, tr } from '@shared/i18n';
 import type {
   AppLanguage,
   CreateTaskInput,
+  CustomFieldDefinition,
   PhaseDefinition,
   ProjectPhase,
   SubTask,
   Task,
+  TaskComment,
   TaskPriority,
   TaskStatus,
   TeamMember,
@@ -87,14 +98,17 @@ interface TasksTabProps {
   projectId: string;
   currentPhase: ProjectPhase;
   phases: PhaseDefinition[];
+  customFields?: CustomFieldDefinition[];
   tasks: Task[];
   teamMembers?: TeamMember[];
+  myName?: string;
   searchQuery?: string;
   highlightedTaskId?: string | null;
   openAddInitially?: boolean;
   onConsumedOpenAdd?: () => void;
   onCreateTask: (input: CreateTaskInput) => Promise<void>;
   onUpdateTask: (input: UpdateTaskInput) => Promise<void>;
+  onDuplicateTask?: (taskId: string) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
   onAddCustomPhase: (
     name: string,
@@ -102,6 +116,8 @@ interface TasksTabProps {
     shortLabel?: string
   ) => Promise<PhaseDefinition>;
   onOpenManagePhases: () => void;
+  onOpenManageCustomFields?: () => void;
+  onOpenManageRules?: () => void;
   onOpenImportAnalyze: () => void;
   onExportExcel?: () => Promise<void> | void;
 }
@@ -118,17 +134,22 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   projectId,
   currentPhase,
   phases,
+  customFields = [],
   tasks,
   teamMembers = [],
+  myName = '',
   searchQuery = '',
   highlightedTaskId,
   openAddInitially,
   onConsumedOpenAdd,
   onCreateTask,
   onUpdateTask,
+  onDuplicateTask,
   onDeleteTask,
   onAddCustomPhase,
   onOpenManagePhases,
+  onOpenManageCustomFields,
+  onOpenManageRules,
   onOpenImportAnalyze,
   onExportExcel,
 }) => {
@@ -179,6 +200,12 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   const [newFormSubDraft, setNewFormSubDraft] = useState({ title: '', owner: '' });
   const [editModalSubDraft, setEditModalSubDraft] = useState({ title: '', owner: '' });
 
+  // Comments & Activity Feed inside Detail Drawer
+  const [drawerFeedTab, setDrawerFeedTab] = useState<'comments' | 'activity'>('comments');
+  const [commentText, setCommentText] = useState('');
+  const [commentAuthor, setCommentAuthor] = useState(myName || '');
+  const [postingComment, setPostingComment] = useState(false);
+
   const [editForm, setEditForm] = useState({
     title: '',
     description: '',
@@ -189,6 +216,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     assignee: '',
     startDate: '',
     dueDate: '',
+    isMilestone: false,
+    dependsOn: [] as string[],
+    customFields: {} as Record<string, string>,
     subtasks: [] as SubTask[],
     tags: '',
   });
@@ -221,6 +251,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   const openEditModal = (task: Task) => {
     setEditingTask(task);
     setEditModalSubDraft({ title: '', owner: '' });
+    setCommentText('');
+    setCommentAuthor((prev) => prev || myName || '');
+    setDrawerFeedTab('comments');
     setEditForm({
       title: task.title,
       description: task.description,
@@ -231,9 +264,44 @@ export const TasksTab: React.FC<TasksTabProps> = ({
       assignee: task.assignee || '',
       startDate: task.startDate || '',
       dueDate: task.dueDate || '',
+      isMilestone: Boolean(task.isMilestone),
+      dependsOn: [...(task.dependsOn ?? [])],
+      customFields: { ...(task.customFields ?? {}) },
       subtasks: (task.subtasks ?? []).map((st) => ({ ...st })),
       tags: task.tags.join(', '),
     });
+  };
+
+  // Keep live editingTask synchronized with latest tasks array (e.g. comments/activities)
+  const liveEditingTask = useMemo(
+    () => (editingTask ? tasks.find((t) => t.id === editingTask.id) ?? editingTask : null),
+    [editingTask, tasks]
+  );
+
+  const handlePostComment = async () => {
+    if (!liveEditingTask || !commentText.trim() || postingComment) return;
+    setPostingComment(true);
+    try {
+      const author = commentAuthor.trim() || myName.trim() || 'Team';
+      const text = commentText.trim();
+      const mentions = Array.from(text.matchAll(/@([^\s@,;]+)/g)).map((m) => m[1]);
+      const nextComment: TaskComment = {
+        id: `cmt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        author,
+        text,
+        mentions,
+        createdAt: new Date().toISOString(),
+      };
+      const nextComments = [...(liveEditingTask.comments ?? []), nextComment];
+      await onUpdateTask({
+        id: liveEditingTask.id,
+        comments: nextComments,
+        actor: author,
+      });
+      setCommentText('');
+    } finally {
+      setPostingComment(false);
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -250,6 +318,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
       assignee: editForm.assignee.trim(),
       startDate: editForm.startDate,
       dueDate: editForm.dueDate,
+      isMilestone: editForm.isMilestone,
+      dependsOn: editForm.dependsOn,
+      customFields: editForm.customFields,
       subtasks: editForm.subtasks
         .filter((st) => st.title.trim())
         .map((st) => ({ ...st, title: st.title.trim(), owner: st.owner.trim() })),
@@ -257,6 +328,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
+      actor: myName || 'Team',
     });
     setEditingTask(null);
   };
@@ -506,6 +578,10 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     const cardDraft = cardSubDrafts[task.id] ?? { title: '', owner: '' };
 
     const isDragging = draggingTaskId === task.id;
+    const unresolvedDeps = (task.dependsOn ?? [])
+      .map((depId) => tasks.find((t) => t.id === depId))
+      .filter((dep): dep is Task => Boolean(dep && dep.status !== 'done'));
+    const commentCount = task.comments?.length ?? 0;
 
     return (
       <div
@@ -546,6 +622,21 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             >
               {task.priority}
             </span>
+            {task.isMilestone && (
+              <span className="inline-flex items-center gap-0.5 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                <Diamond className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
+                Milestone
+              </span>
+            )}
+            {unresolvedDeps.length > 0 && (
+              <span
+                title={unresolvedDeps.map((d) => d.title).join(', ')}
+                className="inline-flex items-center gap-0.5 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600"
+              >
+                <Lock className="h-2.5 w-2.5" />
+                {tr(lang, `รอ ${unresolvedDeps.length} งาน`, `Waiting ${unresolvedDeps.length}`)}
+              </span>
+            )}
             {isOverdue && (
               <span className="rounded-md bg-[#EC2873] px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {tr(
@@ -564,6 +655,15 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             )}
           </div>
           <div className="flex items-center gap-0.5">
+            {onDuplicateTask && (
+              <button
+                onClick={() => void onDuplicateTask(task.id)}
+                title={tr(lang, 'คัดลอกงานนี้', 'Duplicate task')}
+                className="rounded-md p-1 text-slate-400 hover:bg-[#EEF2FF] hover:text-[#4258E8] transition"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+            )}
             <button
               onClick={() => openEditModal(task)}
               title={tr(lang, 'แก้ไขงานนี้', 'Edit task')}
@@ -642,6 +742,16 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               #{tag}
             </span>
           ))}
+          {commentCount > 0 && (
+            <button
+              type="button"
+              onClick={() => openEditModal(task)}
+              className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-200"
+            >
+              <MessageSquare className="h-2.5 w-2.5" />
+              {commentCount}
+            </button>
+          )}
         </div>
 
         {/* Sub-tasks Accordion on Card */}
@@ -1010,6 +1120,34 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             <Layers className="h-3 w-3" />
             {tr(lang, 'จัดการเฟส', 'Phases')}
           </button>
+
+          {onOpenManageCustomFields && (
+            <button
+              type="button"
+              onClick={onOpenManageCustomFields}
+              title={tr(lang, 'กำหนดคอลัมน์ข้อมูลเพิ่มเติม เช่น งบประมาณ แผนก', 'Configure custom fields')}
+              className="inline-flex items-center gap-1 rounded-full border border-[#E5ECFA] bg-white px-3 py-1 text-xs font-medium text-slate-600 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition"
+            >
+              <SlidersHorizontal className="h-3 w-3" />
+              {tr(
+                lang,
+                `ฟิลด์กำหนดเอง${customFields.length ? ` (${customFields.length})` : ''}`,
+                `Fields${customFields.length ? ` (${customFields.length})` : ''}`
+              )}
+            </button>
+          )}
+
+          {onOpenManageRules && (
+            <button
+              type="button"
+              onClick={onOpenManageRules}
+              title={tr(lang, 'ตั้งค่ากฎทำงานอัตโนมัติ (Rules)', 'Workflow Automation Rules')}
+              className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50/70 px-3 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition"
+            >
+              <Zap className="h-3 w-3" />
+              {tr(lang, 'กฎอัตโนมัติ', 'Rules')}
+            </button>
+          )}
 
           {hasActiveFilters && (
             <button
@@ -1452,11 +1590,13 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         <TaskTableView
           lang={lang}
           phases={phases}
+          customFields={customFields}
           tasks={filteredTasks}
           highlightedTaskId={highlightedTaskId}
           onEditTask={openEditModal}
           onOpenManagePhases={onOpenManagePhases}
           onUpdateTask={onUpdateTask}
+          onDuplicateTask={onDuplicateTask}
           onDeleteTask={onDeleteTask}
           onCreateTaskInPhase={async (phase, title) => {
             await onCreateTask({
@@ -1597,6 +1737,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           tasks={filteredTasks}
           highlightedTaskId={highlightedTaskId}
           onEditTask={openEditModal}
+          onUpdateTask={onUpdateTask}
         />
       ) : viewMode === 'calendar' ? (
         <TaskCalendarView
@@ -1639,35 +1780,80 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           >
             {/* Top Action Bar */}
             <div className="flex items-center justify-between gap-2 border-b border-[#ECEAF6] px-5 py-3.5">
-              <button
-                type="button"
-                onClick={async () => {
-                  const nextStatus: TaskStatus =
-                    editForm.status === 'done' ? 'in_progress' : 'done';
-                  setEditForm((prev) => ({ ...prev, status: nextStatus }));
-                  await onUpdateTask({ id: editingTask.id, status: nextStatus });
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                  editForm.status === 'done'
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                    : 'border-[#E2DFEE] bg-white text-[#232240] hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
-                }`}
-              >
-                <span
-                  className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const nextStatus: TaskStatus =
+                      editForm.status === 'done' ? 'in_progress' : 'done';
+                    setEditForm((prev) => ({ ...prev, status: nextStatus }));
+                    await onUpdateTask({
+                      id: editingTask.id,
+                      status: nextStatus,
+                      actor: myName || 'Team',
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                     editForm.status === 'done'
-                      ? 'border-emerald-500 bg-emerald-500 text-white'
-                      : 'border-slate-300 text-slate-400'
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : 'border-[#E2DFEE] bg-white text-[#232240] hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
                   }`}
                 >
-                  <Check className="h-2.5 w-2.5 stroke-[3]" />
-                </span>
-                {editForm.status === 'done'
-                  ? tr(lang, 'เสร็จสิ้นแล้ว', 'Completed')
-                  : tr(lang, 'ทำเครื่องหมายว่าเสร็จสิ้น', 'Mark complete')}
-              </button>
+                  <span
+                    className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                      editForm.status === 'done'
+                        ? 'border-emerald-500 bg-emerald-500 text-white'
+                        : 'border-slate-300 text-slate-400'
+                    }`}
+                  >
+                    <Check className="h-2.5 w-2.5 stroke-[3]" />
+                  </span>
+                  {editForm.status === 'done'
+                    ? tr(lang, 'เสร็จสิ้นแล้ว', 'Completed')
+                    : tr(lang, 'ทำเครื่องหมายว่าเสร็จสิ้น', 'Mark complete')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const nextMs = !editForm.isMilestone;
+                    setEditForm((prev) => ({ ...prev, isMilestone: nextMs }));
+                    await onUpdateTask({
+                      id: editingTask.id,
+                      isMilestone: nextMs,
+                      actor: myName || 'Team',
+                    });
+                  }}
+                  title={tr(lang, 'ตั้งเป็นจุดหมายสำคัญ (Milestone)', 'Toggle Milestone')}
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                    editForm.isMilestone
+                      ? 'border-amber-400 bg-amber-50 text-amber-700'
+                      : 'border-[#E2DFEE] bg-white text-slate-500 hover:border-amber-400 hover:text-amber-700'
+                  }`}
+                >
+                  <Diamond
+                    className={`h-3.5 w-3.5 ${
+                      editForm.isMilestone ? 'fill-amber-400 text-amber-500' : ''
+                    }`}
+                  />
+                  Milestone
+                </button>
+              </div>
 
               <div className="flex items-center gap-1">
+                {onDuplicateTask && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onDuplicateTask(editingTask.id);
+                      setEditingTask(null);
+                    }}
+                    title={tr(lang, 'คัดลอกงานนี้พร้อม Sub-tasks', 'Duplicate task')}
+                    className="rounded-xl p-2 text-slate-400 hover:bg-[#F5F4FB] hover:text-[var(--theme-sidebar)] transition"
+                  >
+                    <Copy className="h-4 w-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={async () => {
@@ -1915,6 +2101,124 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Dependencies (Blocked by / Waiting on) */}
+                <div className="grid grid-cols-12 items-start gap-2 py-2.5">
+                  <label className="col-span-4 pt-1 text-[11.5px] font-medium text-slate-400 inline-flex items-center gap-1">
+                    <Link2 className="h-3.5 w-3.5" />
+                    {tr(lang, 'รองานอื่น', 'Dependencies')}
+                  </label>
+                  <div className="col-span-8 space-y-1.5">
+                    {editForm.dependsOn.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {editForm.dependsOn.map((depId) => {
+                          const dep = tasks.find((t) => t.id === depId);
+                          if (!dep) return null;
+                          const isDone = dep.status === 'done';
+                          return (
+                            <span
+                              key={depId}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                                isDone
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                  : 'border-rose-200 bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {isDone ? (
+                                <Check className="h-2.5 w-2.5" />
+                              ) : (
+                                <Lock className="h-2.5 w-2.5" />
+                              )}
+                              <span className="max-w-[160px] truncate">{dep.title}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditForm((prev) => ({
+                                    ...prev,
+                                    dependsOn: prev.dependsOn.filter((id) => id !== depId),
+                                  }))
+                                }
+                                className="hover:text-rose-900"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (!val || editForm.dependsOn.includes(val)) return;
+                        setEditForm((prev) => ({
+                          ...prev,
+                          dependsOn: [...prev.dependsOn, val],
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-[11.5px] text-slate-600 focus:border-[var(--theme-sidebar)] focus:outline-none"
+                    >
+                      <option value="">
+                        {tr(lang, '+ เลือกงานที่ต้องทำเสร็จก่อน...', '+ Add blocking task...')}
+                      </option>
+                      {tasks
+                        .filter(
+                          (t) => t.id !== editingTask.id && !editForm.dependsOn.includes(t.id)
+                        )
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.status === 'done' ? '✓ ' : '○ '}
+                            {t.title}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Project Custom Fields */}
+                {customFields.map((cf) => (
+                  <div key={cf.id} className="grid grid-cols-12 items-center gap-2 py-2.5">
+                    <label className="col-span-4 text-[11.5px] font-medium text-slate-400 truncate">
+                      {cf.name}
+                      {cf.unit ? ` (${cf.unit})` : ''}
+                    </label>
+                    <div className="col-span-8">
+                      {cf.type === 'select' ? (
+                        <select
+                          value={editForm.customFields[cf.id] ?? ''}
+                          onChange={(e) =>
+                            setEditForm((prev) => ({
+                              ...prev,
+                              customFields: { ...prev.customFields, [cf.id]: e.target.value },
+                            }))
+                          }
+                          className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                        >
+                          <option value="">—</option>
+                          {(cf.options ?? []).map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type={cf.type === 'number' ? 'number' : 'text'}
+                          value={editForm.customFields[cf.id] ?? ''}
+                          onChange={(e) =>
+                            setEditForm((prev) => ({
+                              ...prev,
+                              customFields: { ...prev.customFields, [cf.id]: e.target.value },
+                            }))
+                          }
+                          placeholder={cf.type === 'number' ? '0' : '...'}
+                          className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs text-[#232240] hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                        />
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
 
               {editForm.startDate && editForm.dueDate && editForm.dueDate < editForm.startDate && (
@@ -2062,6 +2366,170 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Comments & Activity Feed */}
+              <div className="space-y-2.5 border-t border-[#ECEAF6] pt-4">
+                <div className="flex items-center justify-between">
+                  <div className="inline-flex rounded-full bg-[#F5F4FB] p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setDrawerFeedTab('comments')}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold transition ${
+                        drawerFeedTab === 'comments'
+                          ? 'bg-white text-[#232240] shadow-2xs'
+                          : 'text-slate-500 hover:text-[#232240]'
+                      }`}
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      {tr(
+                        lang,
+                        `ความคิดเห็น (${liveEditingTask?.comments?.length ?? 0})`,
+                        `Comments (${liveEditingTask?.comments?.length ?? 0})`
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDrawerFeedTab('activity')}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold transition ${
+                        drawerFeedTab === 'activity'
+                          ? 'bg-white text-[#232240] shadow-2xs'
+                          : 'text-slate-500 hover:text-[#232240]'
+                      }`}
+                    >
+                      <Activity className="h-3 w-3" />
+                      {tr(
+                        lang,
+                        `ประวัติ (${liveEditingTask?.activities?.length ?? 0})`,
+                        `Activity (${liveEditingTask?.activities?.length ?? 0})`
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {drawerFeedTab === 'comments' ? (
+                  <div className="space-y-2.5">
+                    {(liveEditingTask?.comments ?? []).length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-[#E6E2F5] bg-[#FCFBFD] p-3 text-center text-[11px] text-slate-400">
+                        {tr(
+                          lang,
+                          'ยังไม่มีความคิดเห็น — พิมพ์อัปเดตหรือแท็ก @ชื่อ เพื่อแจ้งทีมได้เลย',
+                          'No comments yet — post an update or @mention a teammate.'
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        {(liveEditingTask?.comments ?? []).map((cmt) => (
+                          <div
+                            key={cmt.id}
+                            className="rounded-xl border border-[#ECEAF6] bg-[#FAF9FF] p-2.5"
+                          >
+                            <div className="flex items-center justify-between text-[10.5px]">
+                              <span className="font-bold text-[#232240]">{cmt.author}</span>
+                              <span className="text-slate-400">
+                                {new Date(cmt.createdAt).toLocaleString(
+                                  lang === 'th' ? 'th-TH' : 'en-US'
+                                )}
+                              </span>
+                            </div>
+                            <p className="mt-1 whitespace-pre-wrap text-xs text-slate-700 leading-relaxed">
+                              {cmt.text}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Quick @mention chips */}
+                    {ownerOptions.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] text-slate-400">@Mention:</span>
+                        {ownerOptions.slice(0, 6).map((person) => (
+                          <button
+                            key={person}
+                            type="button"
+                            onClick={() =>
+                              setCommentText((prev) =>
+                                `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}@${person} `
+                              )
+                            }
+                            className="rounded-full bg-[#F5F4FB] px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-sidebar)] hover:bg-[var(--theme-panel)]"
+                          >
+                            @{person}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Post Comment Composer */}
+                    <div className="rounded-2xl border border-[#E6E2F5] bg-white p-2.5 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          list="pm-team-owners"
+                          value={commentAuthor}
+                          onChange={(e) => setCommentAuthor(e.target.value)}
+                          placeholder={tr(lang, 'ชื่อผู้คอมเมนต์...', 'Your name...')}
+                          className="w-36 rounded-lg border border-slate-200 bg-[#FAF9FF] px-2 py-1 text-[11px] font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                        />
+                        <input
+                          value={commentText}
+                          onChange={(e) => setCommentText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              void handlePostComment();
+                            }
+                          }}
+                          placeholder={tr(
+                            lang,
+                            'พิมพ์ความคิดเห็นหรือ @ชื่อ แล้วกด Enter...',
+                            'Write a comment or @mention + Enter...'
+                          )}
+                          className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-[#FAF9FF] px-2.5 py-1 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={postingComment || !commentText.trim()}
+                          onClick={() => void handlePostComment()}
+                          className="theme-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold disabled:opacity-40"
+                        >
+                          <Send className="h-3 w-3" />
+                          {tr(lang, 'ส่ง', 'Post')}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {(liveEditingTask?.activities ?? []).length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-[#E6E2F5] bg-[#FCFBFD] p-3 text-center text-[11px] text-slate-400">
+                        {tr(lang, 'ยังไม่มีประวัติการเปลี่ยนแปลง', 'No activity recorded yet')}
+                      </div>
+                    ) : (
+                      [...(liveEditingTask?.activities ?? [])].reverse().map((act) => (
+                        <div
+                          key={act.id}
+                          className="flex items-start justify-between gap-2 rounded-xl bg-[#FAF9FF] px-3 py-2 text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#232240]">{act.actor}</span>{' '}
+                            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 border border-[#ECEAF6]">
+                              {act.action}
+                            </span>{' '}
+                            {act.detail && (
+                              <span className="text-slate-600">{act.detail}</span>
+                            )}
+                          </div>
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {new Date(act.createdAt).toLocaleString(
+                              lang === 'th' ? 'th-TH' : 'en-US'
+                            )}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
             </form>
 

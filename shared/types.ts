@@ -66,6 +66,73 @@ export interface TeamMember {
   color: string;
 }
 
+export interface TaskComment {
+  id: string;
+  author: string;
+  text: string;
+  mentions?: string[];
+  createdAt: string;
+}
+
+export interface TaskActivity {
+  id: string;
+  actor: string;
+  action: string;
+  detail?: string;
+  createdAt: string;
+}
+
+export type CustomFieldType = 'text' | 'number' | 'select';
+
+export interface CustomFieldDefinition {
+  id: string;
+  name: string;
+  type: CustomFieldType;
+  unit?: string;
+  options?: string[];
+}
+
+export type AutomationTrigger =
+  | 'all_subtasks_done'
+  | 'task_marked_done'
+  | 'status_changed_hold'
+  | 'task_overdue';
+
+export type AutomationAction =
+  | 'mark_task_done'
+  | 'complete_all_subtasks'
+  | 'add_tag_blocked'
+  | 'set_priority_high';
+
+export interface AutomationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  trigger: AutomationTrigger;
+  action: AutomationAction;
+}
+
+export interface ProjectTemplate {
+  id: string;
+  name: string;
+  description: string;
+  category: ProjectCategory;
+  customPhases: PhaseDefinition[];
+  customFields: CustomFieldDefinition[];
+  automationRules: AutomationRule[];
+  tasks: Array<{
+    title: string;
+    description: string;
+    phase: ProjectPhase;
+    priority: TaskPriority;
+    isMilestone?: boolean;
+    subtasks: SubTask[];
+    tags: string[];
+    customFields?: Record<string, string>;
+  }>;
+  createdAt: string;
+}
+
 export interface ShareInfo {
   isWebMode: boolean;
   localUrl: string;
@@ -92,6 +159,8 @@ export interface Project {
   targetGoLive: string;
   techStack: string;
   customPhases: PhaseDefinition[];
+  customFields?: CustomFieldDefinition[];
+  automationRules?: AutomationRule[];
   teamMembers: TeamMember[];
   createdAt: string;
   updatedAt: string;
@@ -138,8 +207,20 @@ export interface Task {
   dueDate: string;
   subtasks: SubTask[];
   tags: string[];
+  isMilestone?: boolean;
+  dependsOn?: string[];
+  sortOrder?: number;
+  comments?: TaskComment[];
+  activities?: TaskActivity[];
+  customFields?: Record<string, string>;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CrossProjectTask extends Task {
+  projectName: string;
+  projectCode: string;
+  projectPhases: PhaseDefinition[];
 }
 
 export interface DocumentItem {
@@ -232,6 +313,9 @@ export interface CreateProjectInput {
   techStack: string;
   applyTemplate: boolean;
   customPhases?: PhaseDefinition[];
+  customFields?: CustomFieldDefinition[];
+  automationRules?: AutomationRule[];
+  templateId?: string;
 }
 
 export interface UpdateProjectInput {
@@ -246,6 +330,8 @@ export interface UpdateProjectInput {
   targetGoLive?: string;
   techStack?: string;
   customPhases?: PhaseDefinition[];
+  customFields?: CustomFieldDefinition[];
+  automationRules?: AutomationRule[];
   teamMembers?: TeamMember[];
 }
 
@@ -262,6 +348,10 @@ export interface CreateTaskInput {
   dueDate?: string;
   subtasks?: SubTask[];
   tags?: string[];
+  isMilestone?: boolean;
+  dependsOn?: string[];
+  sortOrder?: number;
+  customFields?: Record<string, string>;
 }
 
 export interface UpdateTaskInput {
@@ -277,6 +367,13 @@ export interface UpdateTaskInput {
   dueDate?: string;
   subtasks?: SubTask[];
   tags?: string[];
+  isMilestone?: boolean;
+  dependsOn?: string[];
+  sortOrder?: number;
+  comments?: TaskComment[];
+  activities?: TaskActivity[];
+  customFields?: Record<string, string>;
+  actor?: string;
 }
 
 export interface CreateDocInput {

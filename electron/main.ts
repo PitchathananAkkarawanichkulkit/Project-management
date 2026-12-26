@@ -255,14 +255,28 @@ function registerIpcHandlers(): void {
     return { saved: true, filePath: result.filePath };
   });
 
+  ipcMain.handle('tasks:listAll', () => requireDb().listAllTasks());
   ipcMain.handle('tasks:create', (_e, input: CreateTaskInput) =>
     requireDb().createTask(input)
   );
   ipcMain.handle('tasks:update', (_e, input: UpdateTaskInput) =>
     requireDb().updateTask(input)
   );
+  ipcMain.handle('tasks:duplicate', (_e, taskId: string) =>
+    requireDb().duplicateTask(taskId)
+  );
   ipcMain.handle('tasks:delete', (_e, taskId: string) =>
     requireDb().deleteTask(taskId)
+  );
+
+  ipcMain.handle('templates:list', () => requireDb().listTemplates());
+  ipcMain.handle(
+    'templates:saveFromProject',
+    (_e, payload: { projectId: string; name: string; description?: string }) =>
+      requireDb().saveProjectAsTemplate(payload.projectId, payload.name, payload.description)
+  );
+  ipcMain.handle('templates:delete', (_e, templateId: string) =>
+    requireDb().deleteTemplate(templateId)
   );
 
   ipcMain.handle('docs:create', (_e, input: CreateDocInput) =>

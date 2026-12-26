@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Crosshair, Layers } from 'lucide-react';
+import { Calendar, Crosshair, Diamond, Layers } from 'lucide-react';
 import { statusLabel, tr } from '@shared/i18n';
-import type { AppLanguage, PhaseDefinition, Task, TaskStatus } from '@shared/types';
+import type {
+  AppLanguage,
+  PhaseDefinition,
+  Task,
+  TaskStatus,
+  UpdateTaskInput,
+} from '@shared/types';
 
 interface GanttChartProps {
   lang: AppLanguage;
@@ -9,11 +15,19 @@ interface GanttChartProps {
   tasks: Task[];
   highlightedTaskId?: string | null;
   onEditTask: (task: Task) => void;
+  onUpdateTask?: (input: UpdateTaskInput) => Promise<void>;
 }
 
 type ZoomLevel = 'day' | 'week' | 'month';
 
 const DAY_MS = 1000 * 60 * 60 * 24;
+
+function toIsoDay(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 function parseIsoDay(raw: string): Date | null {
   if (!raw || !/^\d{4}-\d{2}-\d{2}/.test(raw)) return null;
@@ -55,10 +69,22 @@ export const GanttChart: React.FC<GanttChartProps> = ({
   tasks,
   highlightedTaskId,
   onEditTask,
+  onUpdateTask,
 }) => {
   const [zoom, setZoom] = useState<ZoomLevel>('day');
   const [groupByPhase, setGroupByPhase] = useState(true);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Interactive Drag-to-Move / Drag-to-Resize state
+  const [dragState, setDragState] = useState<{
+    taskId: string;
+    mode: 'move' | 'resize-start' | 'resize-end';
+    originX: number;
+    origStart: Date;
+    origEnd: Date;
+    deltaDays: number;
+  } | null>(null);
+  const justDraggedRef = useRef(false);
 
   const today = useMemo(() => {
     const now = new Date();
@@ -66,6 +92,51 @@ export const GanttChart: React.FC<GanttChartProps> = ({
   }, []);
 
   const dayWidth = zoom === 'day' ? 36 : zoom === 'week' ? 18 : 9;
+
+  useEffect(() => {
+    if (!dragState) return;
+    const onMouseMove = (e: MouseEvent) => {
+      const dx = e.clientX - dragState.originX;
+      const deltaDays = Math.round(dx / dayWidth);
+      if (deltaDays !== dragState.deltaDays) {
+        setDragState((prev) => (prev ? { ...prev, deltaDays } : null));
+      }
+    };
+    const onMouseUp = () => {
+      const finalState = dragState;
+      setDragState(null);
+      if (!finalState || finalState.deltaDays === 0 || !onUpdateTask) return;
+      justDraggedRef.current = true;
+      window.setTimeout(() => {
+        justDraggedRef.current = false;
+      }, 150);
+
+      let nextStart = finalState.origStart;
+      let nextEnd = finalState.origEnd;
+      if (finalState.mode === 'move') {
+        nextStart = addDays(finalState.origStart, finalState.deltaDays);
+        nextEnd = addDays(finalState.origEnd, finalState.deltaDays);
+      } else if (finalState.mode === 'resize-start') {
+        nextStart = addDays(finalState.origStart, finalState.deltaDays);
+        if (nextStart > nextEnd) nextStart = nextEnd;
+      } else if (finalState.mode === 'resize-end') {
+        nextEnd = addDays(finalState.origEnd, finalState.deltaDays);
+        if (nextEnd < nextStart) nextEnd = nextStart;
+      }
+      void onUpdateTask({
+        id: finalState.taskId,
+        startDate: toIsoDay(nextStart),
+        dueDate: toIsoDay(nextEnd),
+      });
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [dragState, dayWidth, onUpdateTask]);
 
   // Compute timeline start & end covering all task dates + Today with generous padding
   const timeline = useMemo(() => {
@@ -400,6 +471,125 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                   </div>
                 )}
 
+                {/* SVG Dependency Arrows Overlay */}
+                {(() => {
+                  const rowCoords = new Map<
+                    string,
+                    { leftPx: number; rightPx: number; centerY: number }
+                  >();
+                  let yCursor = 0;
+                  for (const row of rows) {
+                    if (row.kind === 'phase') {
+                      yCursor += 36;
+                      continue;
+                    }
+                    const t = row.task;
+                    const sD = parseIsoDay(t.startDate);
+                    const eD = parseIsoDay(t.dueDate);
+                    if (sD || eD) {
+                      let bStart = sD ?? eD!;
+                      let bEnd = eD ?? sD!;
+                      if (bEnd < bStart) {
+                        const tmp = bStart;
+                        bStart = bEnd;
+                        bEnd = tmp;
+                      }
+                      const sOff = diffDays(timeline.start, bStart);
+                      const spDays = Math.max(1, diffDays(bStart, bEnd) + 1);
+                      const lp = sOff * dayWidth + 2;
+                      const wp = Math.max(dayWidth - 4, spDays * dayWidth - 4);
+                      rowCoords.set(t.id, {
+                        leftPx: lp,
+                        rightPx: lp + wp,
+                        centerY: yCursor + 22,
+                      });
+                    }
+                    yCursor += 44;
+                  }
+
+                  const edges: Array<{
+                    key: string;
+                    from: { rightPx: number; centerY: number };
+                    to: { leftPx: number; centerY: number };
+                    blocked: boolean;
+                  }> = [];
+                  for (const row of rows) {
+                    if (row.kind !== 'task') continue;
+                    const to = rowCoords.get(row.task.id);
+                    if (!to) continue;
+                    for (const depId of row.task.dependsOn ?? []) {
+                      const from = rowCoords.get(depId);
+                      const depTask = tasks.find((x) => x.id === depId);
+                      if (!from) continue;
+                      edges.push({
+                        key: `${depId}->${row.task.id}`,
+                        from,
+                        to,
+                        blocked: Boolean(depTask && depTask.status !== 'done'),
+                      });
+                    }
+                  }
+                  if (edges.length === 0) return null;
+
+                  return (
+                    <svg
+                      width={totalTimelineWidth}
+                      height={yCursor}
+                      className="pointer-events-none absolute inset-0 z-10 overflow-visible"
+                    >
+                      <defs>
+                        <marker
+                          id="gantt-dep-arrow"
+                          markerWidth="7"
+                          markerHeight="7"
+                          refX="6"
+                          refY="3.5"
+                          orient="auto"
+                        >
+                          <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#6366F1" />
+                        </marker>
+                        <marker
+                          id="gantt-dep-arrow-blocked"
+                          markerWidth="7"
+                          markerHeight="7"
+                          refX="6"
+                          refY="3.5"
+                          orient="auto"
+                        >
+                          <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#EC2873" />
+                        </marker>
+                      </defs>
+                      {edges.map((edge) => {
+                        const x1 = edge.from.rightPx;
+                        const y1 = edge.from.centerY;
+                        const x2 = edge.to.leftPx;
+                        const y2 = edge.to.centerY;
+                        const midX = x2 > x1 + 14 ? (x1 + x2) / 2 : x1 + 12;
+                        const pathD =
+                          x2 > x1 + 14
+                            ? `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2 - 2} ${y2}`
+                            : `M ${x1} ${y1} L ${x1 + 12} ${y1} L ${x1 + 12} ${(y1 + y2) / 2} L ${x2 - 12} ${(y1 + y2) / 2} L ${x2 - 12} ${y2} L ${x2 - 2} ${y2}`;
+                        return (
+                          <path
+                            key={edge.key}
+                            d={pathD}
+                            fill="none"
+                            stroke={edge.blocked ? '#EC2873' : '#6366F1'}
+                            strokeWidth="1.6"
+                            strokeDasharray={edge.blocked ? '4 2' : undefined}
+                            markerEnd={
+                              edge.blocked
+                                ? 'url(#gantt-dep-arrow-blocked)'
+                                : 'url(#gantt-dep-arrow)'
+                            }
+                            opacity="0.8"
+                          />
+                        );
+                      })}
+                    </svg>
+                  );
+                })()}
+
                 {/* Task & Phase Rows */}
                 {rows.map((row) => {
                   if (row.kind === 'phase') {
@@ -447,8 +637,25 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                     barEnd = tmp;
                   }
 
-                  const startOffset = diffDays(timeline.start, barStart);
-                  const spanDays = Math.max(1, diffDays(barStart, barEnd) + 1);
+                  // Apply live drag preview if this bar is currently being dragged/resized
+                  const isActiveDrag = dragState?.taskId === task.id;
+                  let displayStart = barStart;
+                  let displayEnd = barEnd;
+                  if (isActiveDrag && dragState) {
+                    if (dragState.mode === 'move') {
+                      displayStart = addDays(dragState.origStart, dragState.deltaDays);
+                      displayEnd = addDays(dragState.origEnd, dragState.deltaDays);
+                    } else if (dragState.mode === 'resize-start') {
+                      displayStart = addDays(dragState.origStart, dragState.deltaDays);
+                      if (displayStart > displayEnd) displayStart = displayEnd;
+                    } else if (dragState.mode === 'resize-end') {
+                      displayEnd = addDays(dragState.origEnd, dragState.deltaDays);
+                      if (displayEnd < displayStart) displayEnd = displayStart;
+                    }
+                  }
+
+                  const startOffset = diffDays(timeline.start, displayStart);
+                  const spanDays = Math.max(1, diffDays(displayStart, displayEnd) + 1);
                   const leftPx = startOffset * dayWidth + 2;
                   const widthPx = Math.max(dayWidth - 4, spanDays * dayWidth - 4);
                   const isOverdue =
@@ -456,11 +663,11 @@ export const GanttChart: React.FC<GanttChartProps> = ({
 
                   const subs = task.subtasks ?? [];
                   const doneSubsCount = subs.filter((st) => st.isCompleted).length;
-                  const tooltipText = `${task.title}\n${statusLabel(task.status, lang)}${
+                  const tooltipText = `${task.title}${task.isMilestone ? ' ◆ Milestone' : ''}\n${statusLabel(task.status, lang)}${
                     task.owner ? ` · Owner: ${task.owner}` : ''
                   }${task.assignee ? ` · ${task.assignee}` : ''}${
                     subs.length > 0 ? `\nSub-tasks: ${doneSubsCount}/${subs.length}` : ''
-                  }\n${task.startDate || '?'} → ${task.dueDate || '?'} (${spanDays} ${tr(
+                  }\n${toIsoDay(displayStart)} → ${toIsoDay(displayEnd)} (${spanDays} ${tr(
                     lang,
                     'วัน',
                     spanDays === 1 ? 'day' : 'days'
@@ -473,27 +680,134 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                         isHighlighted ? 'bg-[#EEF2FF]/60' : ''
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => onEditTask(task)}
-                        title={tooltipText}
-                        style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
-                        className={`group absolute flex h-7 items-center justify-between gap-1.5 overflow-hidden rounded-lg px-2 text-left text-[11px] font-semibold text-white shadow-xs transition hover:brightness-105 ${
-                          STATUS_BAR_STYLE[task.status].bg
-                        } ${
-                          isOverdue || isInvalidRange
-                            ? 'ring-2 ring-[#EC2873] ring-offset-1'
-                            : ''
-                        }`}
-                      >
-                        <span className="truncate">{task.title}</span>
-                        {widthPx >= 72 && (
-                          <span className="shrink-0 rounded bg-black/15 px-1 text-[9.5px] font-bold">
-                            {spanDays}
-                            {tr(lang, 'ว', 'd')}
+                      {task.isMilestone ? (
+                        <div
+                          onMouseDown={(e) => {
+                            if (!onUpdateTask) return;
+                            e.preventDefault();
+                            setDragState({
+                              taskId: task.id,
+                              mode: 'move',
+                              originX: e.clientX,
+                              origStart: barStart,
+                              origEnd: barEnd,
+                              deltaDays: 0,
+                            });
+                          }}
+                          onClick={() => {
+                            if (!justDraggedRef.current) onEditTask(task);
+                          }}
+                          title={tooltipText}
+                          style={{ left: `${leftPx + dayWidth / 2 - 12}px` }}
+                          className={`absolute z-20 flex items-center gap-1.5 select-none ${
+                            onUpdateTask ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                          }`}
+                        >
+                          <span
+                            className={`flex h-6 w-6 items-center justify-center rounded-lg border-2 shadow-sm transition ${
+                              task.status === 'done'
+                                ? 'border-emerald-500 bg-emerald-400 text-white'
+                                : 'border-amber-500 bg-amber-400 text-white'
+                            } ${isActiveDrag ? 'scale-110 ring-2 ring-amber-300' : ''}`}
+                          >
+                            <Diamond className="h-3.5 w-3.5 fill-white text-white" />
                           </span>
-                        )}
-                      </button>
+                          <span className="whitespace-nowrap rounded-md bg-white/95 px-1.5 py-0.5 text-[10.5px] font-bold text-[#232240] shadow-2xs border border-amber-200">
+                            {task.title}
+                            {isActiveDrag && (
+                              <span className="ml-1 text-amber-600">
+                                ({toIsoDay(displayEnd)})
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      ) : (
+                        <div
+                          onMouseDown={(e) => {
+                            if (!onUpdateTask) return;
+                            e.preventDefault();
+                            setDragState({
+                              taskId: task.id,
+                              mode: 'move',
+                              originX: e.clientX,
+                              origStart: barStart,
+                              origEnd: barEnd,
+                              deltaDays: 0,
+                            });
+                          }}
+                          onClick={() => {
+                            if (!justDraggedRef.current) onEditTask(task);
+                          }}
+                          title={tooltipText}
+                          style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                          className={`group absolute z-20 flex h-7 select-none items-center justify-between gap-1.5 rounded-lg px-2 text-left text-[11px] font-semibold text-white shadow-xs transition hover:brightness-105 ${
+                            STATUS_BAR_STYLE[task.status].bg
+                          } ${
+                            onUpdateTask ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                          } ${
+                            isActiveDrag
+                              ? 'ring-2 ring-[#232240] shadow-md opacity-95'
+                              : isOverdue || isInvalidRange
+                              ? 'ring-2 ring-[#EC2873] ring-offset-1'
+                              : ''
+                          }`}
+                        >
+                          {/* Left Resize Handle (Start Date) */}
+                          {onUpdateTask && (
+                            <div
+                              onMouseDown={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setDragState({
+                                  taskId: task.id,
+                                  mode: 'resize-start',
+                                  originX: e.clientX,
+                                  origStart: barStart,
+                                  origEnd: barEnd,
+                                  deltaDays: 0,
+                                });
+                              }}
+                              title={tr(lang, 'ลากเพื่อปรับวันที่เริ่ม', 'Drag to resize start date')}
+                              className="absolute bottom-0 left-0 top-0 w-2 cursor-ew-resize rounded-l-lg bg-white/0 hover:bg-white/40 transition"
+                            />
+                          )}
+
+                          <span className="truncate">{task.title}</span>
+                          {widthPx >= 72 && (
+                            <span className="shrink-0 rounded bg-black/15 px-1 text-[9.5px] font-bold">
+                              {spanDays}
+                              {tr(lang, 'ว', 'd')}
+                            </span>
+                          )}
+
+                          {/* Right Resize Handle (Due Date) */}
+                          {onUpdateTask && (
+                            <div
+                              onMouseDown={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setDragState({
+                                  taskId: task.id,
+                                  mode: 'resize-end',
+                                  originX: e.clientX,
+                                  origStart: barStart,
+                                  origEnd: barEnd,
+                                  deltaDays: 0,
+                                });
+                              }}
+                              title={tr(lang, 'ลากเพื่อปรับกำหนดส่ง', 'Drag to resize due date')}
+                              className="absolute bottom-0 right-0 top-0 w-2 cursor-ew-resize rounded-r-lg bg-white/0 hover:bg-white/40 transition"
+                            />
+                          )}
+
+                          {/* Live Drag Date Preview Pill */}
+                          {isActiveDrag && (
+                            <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#232240] px-2 py-0.5 text-[9.5px] font-bold text-white shadow-md">
+                              {toIsoDay(displayStart)} → {toIsoDay(displayEnd)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -530,8 +844,8 @@ export const GanttChart: React.FC<GanttChartProps> = ({
         <span className="text-[10.5px] text-[#8C95AD]">
           {tr(
             lang,
-            'คลิกที่แท่งงานเพื่อแก้ไขวันที่เริ่ม กำหนดส่ง หรือสถานะได้ทันที',
-            'Click any bar to edit start date, due date, or status'
+            'ลากแท่งงานซ้าย-ขวาเพื่อเลื่อนวัน · ดึงขอบซ้าย/ขวาเพื่อยืด-หดวัน · คลิกเพื่อเปิดรายละเอียด',
+            'Drag bars to reschedule · Drag edges to resize dates · Click to open details'
           )}
         </span>
       </div>
