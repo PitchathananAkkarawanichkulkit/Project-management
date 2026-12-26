@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { PHASES, PROJECT_CATEGORIES } from '@shared/templates';
 import { localizeCategory, localizePhase, tr } from '@shared/i18n';
-import { normalizeGeminiModel } from '../../electron/ai';
+import { discoverLiveGeminiModels, normalizeGeminiModel } from '../../electron/ai';
 import type {
   AiProvider,
   AppLanguage,
@@ -454,6 +454,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [form, setForm] = useState<AppSettings>(settings);
   const [message, setMessage] = useState<string | null>(null);
+  const [detectingModels, setDetectingModels] = useState(false);
+  const [liveGeminiModels, setLiveGeminiModels] = useState<string[]>([]);
+
+  const handleDetectModels = async () => {
+    if (!form.geminiApiKey.trim() || detectingModels) return;
+    setDetectingModels(true);
+    setMessage(null);
+    try {
+      const found = await discoverLiveGeminiModels(form.geminiApiKey);
+      setLiveGeminiModels(found.slice(0, 8));
+      if (found.length > 0) {
+        setForm((prev) => ({ ...prev, geminiModel: found[0] }));
+        setMessage(
+          tr(
+            lang,
+            `พบ ${found.length} โมเดลที่ API Key นี้ใช้ได้ (เลือก ${found[0]} ให้แล้ว)`,
+            `Found ${found.length} live models for this key (selected ${found[0]})`
+          )
+        );
+      } else {
+        setMessage(
+          tr(
+            lang,
+            'ไม่พบรายชื่อโมเดล กรุณาตรวจสอบ API Key ของคุณอีกครั้ง',
+            'No models found. Please verify your Gemini API Key.'
+          )
+        );
+      }
+    } finally {
+      setDetectingModels(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -596,9 +628,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-slate-600">
-                  {tr(lang, 'ชื่อโมเดล Gemini (แนะนำ: gemini-4-neon)', 'Gemini Model (Recommended: gemini-4-neon)')}
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="font-semibold text-slate-600">
+                    {tr(lang, 'ชื่อโมเดล Gemini (แนะนำ: gemini-4-neon)', 'Gemini Model (Recommended: gemini-4-neon)')}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!form.geminiApiKey.trim() || detectingModels}
+                    onClick={() => void handleDetectModels()}
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-600 hover:border-slate-400 disabled:opacity-40"
+                  >
+                    {detectingModels ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3 w-3" />
+                    )}
+                    {tr(lang, 'ดึงโมเดลที่ใช้ได้จาก Key', 'Auto-detect from Key')}
+                  </button>
+                </div>
                 <input
                   value={form.geminiModel}
                   onChange={(e) => setForm({ ...form, geminiModel: e.target.value })}
@@ -606,13 +653,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800"
                 />
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      { id: 'gemini-4-neon', label: 'gemini-4-neon (Neon แนะนำ)' },
-                      { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash' },
-                      { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro' },
-                      { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash' },
-                    ] as const
+                  {(liveGeminiModels.length > 0
+                    ? liveGeminiModels.map((id) => ({ id, label: id }))
+                    : [
+                        { id: 'gemini-4-neon', label: 'gemini-4-neon (Neon)' },
+                        { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash' },
+                        { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (เร็ว/ฟรี)' },
+                        { id: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen' },
+                      ]
                   ).map((m) => (
                     <button
                       key={m.id}

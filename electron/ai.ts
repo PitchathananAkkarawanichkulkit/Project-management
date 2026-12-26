@@ -494,8 +494,10 @@ ${recMarkdown}`,
 
 export const GEMINI_FALLBACK_MODELS = [
   'gemini-4-neon',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
   'gemini-2.5-flash',
-  'gemini-2.0-flash',
 ] as const;
 
 export function normalizeGeminiModel(raw: string): string {
@@ -517,15 +519,88 @@ export function normalizeGeminiModel(raw: string): string {
   if (
     cleaned === 'flash' ||
     cleaned === 'gemini-flash' ||
+    cleaned === 'gemini-2.0-flash' ||
+    cleaned === 'gemini-2.0-flash-lite' ||
     cleaned === 'gemini-1.5-flash' ||
     cleaned === 'gemini-1.5-flash-latest'
   ) {
-    return 'gemini-2.5-flash';
+    return 'gemini-3.5-flash-lite';
   }
   if (cleaned === 'pro' || cleaned === 'gemini-pro' || cleaned === 'gemini-1.5-pro') {
-    return 'gemini-2.5-pro';
+    return 'gemini-4-neon';
   }
   return cleaned;
+}
+
+export async function discoverLiveGeminiModels(apiKey: string): Promise<string[]> {
+  const key = apiKey.trim();
+  if (!key) return [];
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+    };
+    const names = (data.models ?? [])
+      .filter((m) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
+      .map((m) => String(m.name ?? '').replace(/^models\//i, '').trim())
+      .filter(
+        (id) =>
+          id.startsWith('gemini-') &&
+          !/(embedding|imagen|veo|tts|audio|live|robotics|computer-use|vision|aqa)/i.test(id)
+      );
+
+    const score = (id: string) => {
+      if (id === 'gemini-4-neon') return 0;
+      if (id.includes('neon')) return 1;
+      if (id.includes('3.8-flash')) return 2;
+      if (id.includes('3.5-flash-lite')) return 3;
+      if (id.includes('3.5-flash')) return 4;
+      if (id.includes('hydrogen')) return 5;
+      if (id.includes('flash')) return 6;
+      if (id.includes('pro')) return 7;
+      return 10;
+    };
+    return Array.from(new Set(names)).sort((a, b) => score(a) - score(b));
+  } catch {
+    return [];
+  }
+}
+
+async function tryGeminiModel(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  userPrompt: string
+): Promise<{ ok: true; text: string; model: string } | { ok: false; status: number; errText: string }> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      generationConfig: { temperature: 0.35 },
+    }),
+  });
+
+  if (res.ok) {
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text =
+      data.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text ?? '')
+        .join('')
+        .trim() ?? '';
+    if (!text) return { ok: false, status: 500, errText: 'Gemini API returned an empty response' };
+    return { ok: true, text, model };
+  }
+
+  const errText = await res.text();
+  return { ok: false, status: res.status, errText };
 }
 
 async function callGemini(
@@ -535,40 +610,42 @@ async function callGemini(
 ): Promise<{ text: string; model: string }> {
   const apiKey = settings.geminiApiKey.trim();
   const primary = normalizeGeminiModel(settings.geminiModel);
-  const candidates = Array.from(new Set([primary, ...GEMINI_FALLBACK_MODELS]));
+  const tried = new Set<string>();
+  const initialCandidates = Array.from(new Set([primary, ...GEMINI_FALLBACK_MODELS]));
 
   let lastError = 'Gemini API request failed';
-  for (const model of candidates) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: { temperature: 0.35 },
-      }),
-    });
 
-    if (res.ok) {
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text =
-        data.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? '')
-          .join('')
-          .trim() ?? '';
-      if (!text) throw new Error('Gemini API returned an empty response');
-      return { text, model };
-    }
+  const runList = async (list: string[]) => {
+    for (const model of list) {
+      if (tried.has(model)) continue;
+      tried.add(model);
+      const attempt = await tryGeminiModel(apiKey, model, systemPrompt, userPrompt);
+      if (attempt.ok) return { text: attempt.text, model: attempt.model };
 
-    const errText = await res.text();
-    lastError = `Gemini API error (${res.status}): ${errText.slice(0, 300)}`;
-    // Only retry fallback models when the model ID itself is not found (404)
-    if (res.status !== 404) {
-      throw new Error(lastError);
+      lastError = `Gemini API error (${attempt.status}) [${model}]: ${attempt.errText.slice(0, 300)}`;
+      // Stop immediately only if the API key itself is invalid/unauthorized
+      if (
+        attempt.status === 401 ||
+        /API_KEY_INVALID|API key not valid/i.test(attempt.errText)
+      ) {
+        throw new Error(lastError);
+      }
+      // On 404 (deprecated/unavailable model) or 403/429 (tier/quota on specific model), try next fallback!
+      if (attempt.status !== 404 && attempt.status !== 403 && attempt.status !== 429) {
+        throw new Error(lastError);
+      }
     }
+    return null;
+  };
+
+  const firstPass = await runList(initialCandidates);
+  if (firstPass) return firstPass;
+
+  // Dynamic auto-discovery: fetch the exact live models enabled for this API key!
+  const discovered = await discoverLiveGeminiModels(apiKey);
+  if (discovered.length > 0) {
+    const secondPass = await runList(discovered.slice(0, 6));
+    if (secondPass) return secondPass;
   }
 
   throw new Error(lastError);
