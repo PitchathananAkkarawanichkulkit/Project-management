@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import mammoth from 'mammoth';
 import * as XLSX from 'xlsx';
-import { normalizeGeminiModel } from './ai';
+import {
+  discoverLiveGeminiModels,
+  GEMINI_FALLBACK_MODELS,
+  normalizeGeminiModel,
+} from './ai';
 import type {
   AppSettings,
   DocCategory,
@@ -630,23 +634,42 @@ export async function analyzeDocumentsAndBuildPlan(
 
   try {
     if (useGemini) {
-      modelUsed = normalizeGeminiModel(settings.geminiModel);
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        modelUsed
-      )}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2 },
-        }),
-      });
-      if (!res.ok) throw new Error(`Gemini error ${res.status}`);
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      const apiKey = settings.geminiApiKey.trim();
+      const candidates = Array.from(
+        new Set([normalizeGeminiModel(settings.geminiModel), ...GEMINI_FALLBACK_MODELS])
+      );
+      const tryList = async (models: string[]) => {
+        for (const candidate of models) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            candidate
+          )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.2 },
+            }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+            };
+            modelUsed = candidate;
+            rawText =
+              data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+            return true;
+          }
+          if (res.status === 401) throw new Error(`Gemini error ${res.status}`);
+        }
+        return false;
       };
-      rawText = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+      const ok = await tryList(candidates);
+      if (!ok) {
+        const discovered = await discoverLiveGeminiModels(apiKey);
+        if (discovered.length > 0) await tryList(discovered.slice(0, 4));
+      }
+      if (!rawText) throw new Error('Gemini analyzer fallback to offline');
     } else if (useOpenAi) {
       modelUsed = settings.openaiModel.trim() || 'gpt-4o-mini';
       const baseUrl = (settings.openaiBaseUrl.trim() || 'https://api.openai.com/v1').replace(

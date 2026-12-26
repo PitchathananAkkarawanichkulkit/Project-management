@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CalendarDays,
+  Check,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -72,7 +73,7 @@ function loadSavedViewMode(): TaskViewMode {
   } catch {
     // ignore storage errors
   }
-  return 'kanban';
+  return 'table';
 }
 
 const ADD_CUSTOM_PHASE_VALUE = '__add_custom_phase__';
@@ -357,6 +358,17 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     }
   }, [openAddInitially, onConsumedOpenAdd]);
 
+  useEffect(() => {
+    if (!editingTask) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && inlinePhaseTarget !== 'edit') {
+        setEditingTask(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingTask, inlinePhaseTarget]);
+
   const ownerOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const m of teamMembers) {
@@ -569,13 +581,41 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           </div>
         </div>
 
-        <h4
-          onClick={() => openEditModal(task)}
-          title={tr(lang, 'คลิกเพื่อแก้ไขงาน', 'Click to edit task')}
-          className="cursor-pointer text-xs font-bold text-[#1B223C] leading-snug hover:text-[#4258E8] transition"
-        >
-          {task.title}
-        </h4>
+        <div className="flex items-start gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void onUpdateTask({
+                id: task.id,
+                status: task.status === 'done' ? 'in_progress' : 'done',
+              });
+            }}
+            title={
+              task.status === 'done'
+                ? tr(lang, 'คลิกเพื่อยกเลิกสถานะเสร็จสิ้น', 'Mark incomplete')
+                : tr(lang, 'คลิกเพื่อทำเครื่องหมายว่าเสร็จสิ้น', 'Mark complete')
+            }
+            className={`mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition ${
+              task.status === 'done'
+                ? 'border-emerald-500 bg-emerald-500 text-white shadow-xs'
+                : 'border-slate-300 bg-white text-transparent hover:border-emerald-500 hover:text-emerald-500'
+            }`}
+          >
+            <Check className="h-2.5 w-2.5 stroke-[3]" />
+          </button>
+          <h4
+            onClick={() => openEditModal(task)}
+            title={tr(lang, 'คลิกเพื่อดูรายละเอียดและแก้ไข', 'Click to open task details')}
+            className={`flex-1 cursor-pointer text-xs font-bold leading-snug transition ${
+              task.status === 'done'
+                ? 'line-through text-slate-400 hover:text-slate-600'
+                : 'text-[#1B223C] hover:text-[#4258E8]'
+            }`}
+          >
+            {task.title}
+          </h4>
+        </div>
         {task.description && (
           <p className="mt-1 text-[11px] text-slate-500 leading-relaxed line-clamp-2">
             {task.description}
@@ -818,8 +858,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <p className="text-xs text-slate-500">
             {tr(
               lang,
-              `จัดการงานทั้งหมด ${tasks.length} รายการ เลือกสลับมุมมองได้ 7 แบบ และลากการ์ดข้ามคอลัมน์ได้`,
-              `Manage ${tasks.length} tasks across 7 views with drag & drop`
+              `จัดการงานทั้งหมด ${tasks.length} รายการ สไตล์ Asana — ติ๊กเสร็จในคลิกเดียว ลากย้าย Section/คอลัมน์ และเปิดแถบรายละเอียดด้านขวา`,
+              `Manage ${tasks.length} tasks — Asana-style List, Board, Timeline, 1-click complete & slide-over details`
             )}
           </p>
           <h1 className="text-[28px] font-semibold tracking-tight text-[#232B42] leading-tight">
@@ -834,12 +874,12 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <div className="flex flex-wrap items-center gap-1 rounded-full bg-[#F4F6FD] p-1">
             {(
               [
-                { id: 'kanban', label: tr(lang, 'Kanban', 'Kanban'), icon: Kanban },
-                { id: 'table', label: tr(lang, 'ตาราง (List)', 'Table'), icon: Table2 },
-                { id: 'roadmap', label: tr(lang, 'Roadmap', 'Roadmap'), icon: ListTree },
-                { id: 'gantt', label: tr(lang, 'Gantt', 'Gantt'), icon: GanttChartSquare },
+                { id: 'table', label: tr(lang, 'รายการ (List)', 'List'), icon: Table2 },
+                { id: 'kanban', label: tr(lang, 'บอร์ด (Board)', 'Board'), icon: Kanban },
+                { id: 'gantt', label: tr(lang, 'ไทม์ไลน์ (Timeline)', 'Timeline'), icon: GanttChartSquare },
                 { id: 'calendar', label: tr(lang, 'ปฏิทิน', 'Calendar'), icon: CalendarDays },
-                { id: 'owner', label: tr(lang, 'ตาม Owner', 'Workload'), icon: Users },
+                { id: 'roadmap', label: tr(lang, 'Roadmap', 'Roadmap'), icon: ListTree },
+                { id: 'owner', label: tr(lang, 'ทีม (Workload)', 'Workload'), icon: Users },
                 { id: 'matrix', label: tr(lang, 'เมทริกซ์', 'Matrix'), icon: LayoutGrid },
               ] as Array<{
                 id: TaskViewMode;
@@ -1414,6 +1454,22 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           onEditTask={openEditModal}
           onUpdateTask={onUpdateTask}
           onDeleteTask={onDeleteTask}
+          onCreateTaskInPhase={async (phase, title) => {
+            await onCreateTask({
+              projectId,
+              title,
+              phase,
+              status:
+                statusFilter !== 'all' && statusFilter !== 'overdue'
+                  ? statusFilter
+                  : 'todo',
+              priority: priorityFilter !== 'all' ? priorityFilter : 'medium',
+              owner:
+                ownerFilter !== 'all' && ownerFilter !== '__unassigned__'
+                  ? ownerFilter
+                  : '',
+            });
+          }}
         />
       ) : viewMode === 'roadmap' ? (
         <div className="space-y-4">
@@ -1509,63 +1565,133 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         />
       )}
 
-      {/* Edit Task Modal */}
+      {/* Asana-style Right-Side Slide-Over Task Detail Drawer */}
       {editingTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-[#1B223C]">
-                  {tr(lang, 'แก้ไขรายละเอียดงาน & Sub-tasks', 'Edit Task Details & Sub-tasks')}
-                </h3>
-                <p className="text-xs text-slate-400">
-                  {tr(
-                    lang,
-                    'ปรับชื่องาน, คำอธิบาย, เฟส, สถานะ, ความสำคัญ, Owner, ผู้รับผิดชอบ, วันที่, Sub-tasks และแท็ก',
-                    'Update title, description, phase, status, priority, owner, assignee, dates, sub-tasks, and tags'
-                  )}
-                </p>
-              </div>
+        <>
+          <div
+            onClick={() => setEditingTask(null)}
+            className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-[1px] transition-opacity"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr(lang, 'รายละเอียดงาน', 'Task Details')}
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[540px] flex-col border-l border-[#ECEAF6] bg-white shadow-2xl"
+          >
+            {/* Top Asana Action Bar */}
+            <div className="flex items-center justify-between gap-2 border-b border-[#ECEAF6] px-5 py-3.5">
               <button
-                onClick={() => setEditingTask(null)}
-                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                type="button"
+                onClick={async () => {
+                  const nextStatus: TaskStatus =
+                    editForm.status === 'done' ? 'in_progress' : 'done';
+                  setEditForm((prev) => ({ ...prev, status: nextStatus }));
+                  await onUpdateTask({ id: editingTask.id, status: nextStatus });
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  editForm.status === 'done'
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    : 'border-[#E2DFEE] bg-white text-[#232240] hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
+                }`}
               >
-                <X className="h-5 w-5" />
+                <span
+                  className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                    editForm.status === 'done'
+                      ? 'border-emerald-500 bg-emerald-500 text-white'
+                      : 'border-slate-300 text-slate-400'
+                  }`}
+                >
+                  <Check className="h-2.5 w-2.5 stroke-[3]" />
+                </span>
+                {editForm.status === 'done'
+                  ? tr(lang, 'เสร็จสิ้นแล้ว', 'Completed')
+                  : tr(lang, 'ทำเครื่องหมายว่าเสร็จสิ้น', 'Mark complete')}
               </button>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onDeleteTask(editingTask.id);
+                    setEditingTask(null);
+                  }}
+                  title={tr(lang, 'ลบงานนี้', 'Delete task')}
+                  className="rounded-xl p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingTask(null)}
+                  title={tr(lang, 'ปิดหน้าต่าง (Esc)', 'Close (Esc)')}
+                  className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
-            <form onSubmit={(e) => void handleSaveEdit(e)} className="space-y-3.5 text-xs">
+            {/* Scrollable Detail Content */}
+            <form
+              id="asana-task-detail-form"
+              onSubmit={(e) => void handleSaveEdit(e)}
+              className="flex-1 space-y-5 overflow-y-auto px-6 py-5 text-xs"
+            >
+              {/* Editable Large Title */}
               <div>
-                <label className="mb-1 block font-semibold text-slate-600">
-                  {tr(lang, 'ชื่องาน *', 'Task Title *')}
-                </label>
                 <input
                   required
                   value={editForm.title}
                   onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-sm text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+                  placeholder={tr(lang, 'ชื่องาน...', 'Task title...')}
+                  className={`w-full rounded-xl border border-transparent bg-transparent px-2 py-1.5 text-lg font-bold leading-snug transition hover:border-slate-200 hover:bg-[#FAF9FF] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none ${
+                    editForm.status === 'done'
+                      ? 'line-through text-slate-400'
+                      : 'text-[#232240]'
+                  }`}
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block font-semibold text-slate-600">
-                  {tr(lang, 'รายละเอียดงาน', 'Description')}
-                </label>
-                <textarea
-                  rows={2}
-                  value={editForm.description}
-                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                  placeholder={tr(lang, 'รายละเอียด, ขั้นตอน หรือเงื่อนไขที่ต้องตรวจสอบ...', 'Details, steps, or notes...')}
-                  className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-600">
-                    {tr(lang, 'เฟส (Phase)', 'Phase')}
+              {/* Asana-style 2-Column Property Grid */}
+              <div className="divide-y divide-[#F3F1FA] rounded-2xl border border-[#ECEAF6] bg-[#FCFBFD] px-3.5">
+                {/* Owner */}
+                <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                  <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
+                    {tr(lang, 'เจ้าของงาน (Owner)', 'Owner')}
                   </label>
-                  <div className="flex items-center gap-1">
+                  <div className="col-span-8">
+                    <input
+                      list="pm-team-owners"
+                      value={editForm.owner}
+                      onChange={(e) => setEditForm({ ...editForm, owner: e.target.value })}
+                      placeholder={tr(lang, 'ระบุชื่อ Owner...', 'Assign owner...')}
+                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs font-medium text-[#232240] hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Assignee */}
+                <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                  <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
+                    {tr(lang, 'ผู้รับผิดชอบ (Assignee)', 'Assignee')}
+                  </label>
+                  <div className="col-span-8">
+                    <input
+                      list="pm-team-owners"
+                      value={editForm.assignee}
+                      onChange={(e) => setEditForm({ ...editForm, assignee: e.target.value })}
+                      placeholder={tr(lang, 'ระบุผู้ปฏิบัติงาน / ทีม...', 'Assign collaborator...')}
+                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs font-medium text-[#232240] hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Section / Phase */}
+                <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                  <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
+                    {tr(lang, 'เฟส (Section)', 'Section / Phase')}
+                  </label>
+                  <div className="col-span-8 flex items-center gap-1.5">
                     <select
                       value={editForm.phase}
                       onChange={(e) => {
@@ -1576,7 +1702,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         }
                         setEditForm({ ...editForm, phase: e.target.value as ProjectPhase });
                       }}
-                      className="w-full min-w-0 rounded-xl border border-slate-200 bg-[#F8FAFF] px-2.5 py-2 text-xs text-slate-700"
+                      className="w-full min-w-0 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
                     >
                       {phases.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -1594,313 +1720,313 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         setInlinePhaseName('');
                       }}
                       title={tr(lang, 'เพิ่มเฟสใหม่', 'Add custom phase')}
-                      className="shrink-0 rounded-xl border border-slate-200 bg-[#F8FAFF] p-2 text-slate-500 hover:border-[#4258E8] hover:bg-[#EEF2FF] hover:text-[#4258E8] transition"
+                      className="shrink-0 rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-600">
+                {inlinePhaseTarget === 'edit' && (
+                  <div className="flex flex-wrap items-center gap-2 py-2.5">
+                    <input
+                      autoFocus
+                      value={inlinePhaseName}
+                      onChange={(e) => setInlinePhaseName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleCreateInlinePhase();
+                        } else if (e.key === 'Escape') {
+                          setInlinePhaseTarget(null);
+                        }
+                      }}
+                      placeholder={tr(lang, 'พิมพ์ชื่อเฟสใหม่...', 'New section/phase name...')}
+                      className="flex-1 min-w-[140px] rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-sidebar)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingInlinePhase || !inlinePhaseName.trim()}
+                      onClick={() => void handleCreateInlinePhase()}
+                      className="theme-btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
+                    >
+                      {savingInlinePhase
+                        ? tr(lang, 'กำลังเพิ่ม...', 'Adding...')
+                        : tr(lang, 'เพิ่ม', 'Add')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInlinePhaseTarget(null)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-50"
+                    >
+                      {tr(lang, 'ยกเลิก', 'Cancel')}
+                    </button>
+                  </div>
+                )}
+
+                {/* Status */}
+                <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                  <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
                     {tr(lang, 'สถานะ (Status)', 'Status')}
                   </label>
-                  <select
-                    value={editForm.status}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, status: e.target.value as TaskStatus })
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-2.5 py-2 text-xs text-slate-700"
-                  >
-                    <option value="todo">{statusLabel('todo', lang)}</option>
-                    <option value="pending">{statusLabel('pending', lang)}</option>
-                    <option value="in_progress">{statusLabel('in_progress', lang)}</option>
-                    <option value="hold">{statusLabel('hold', lang)}</option>
-                    <option value="done">{statusLabel('done', lang)}</option>
-                  </select>
+                  <div className="col-span-8">
+                    <select
+                      value={editForm.status}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, status: e.target.value as TaskStatus })
+                      }
+                      className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                    >
+                      <option value="todo">{statusLabel('todo', lang)}</option>
+                      <option value="pending">{statusLabel('pending', lang)}</option>
+                      <option value="in_progress">{statusLabel('in_progress', lang)}</option>
+                      <option value="hold">{statusLabel('hold', lang)}</option>
+                      <option value="done">{statusLabel('done', lang)}</option>
+                    </select>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-600">
+                {/* Priority */}
+                <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                  <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
                     {tr(lang, 'ความสำคัญ', 'Priority')}
                   </label>
-                  <select
-                    value={editForm.priority}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, priority: e.target.value as TaskPriority })
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-2.5 py-2 text-xs text-slate-700"
-                  >
-                    <option value="critical">{priorityLabel('critical', lang)}</option>
-                    <option value="high">{priorityLabel('high', lang)}</option>
-                    <option value="medium">{priorityLabel('medium', lang)}</option>
-                    <option value="low">{priorityLabel('low', lang)}</option>
-                  </select>
-                </div>
-              </div>
-
-              {inlinePhaseTarget === 'edit' && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-[#EEF2FF]/70 px-3 py-2">
-                  <span className="text-[11px] font-bold text-[#4258E8]">
-                    {tr(lang, 'เพิ่มเฟสใหม่:', 'New Phase:')}
-                  </span>
-                  <input
-                    autoFocus
-                    value={inlinePhaseName}
-                    onChange={(e) => setInlinePhaseName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        void handleCreateInlinePhase();
-                      } else if (e.key === 'Escape') {
-                        setInlinePhaseTarget(null);
+                  <div className="col-span-8">
+                    <select
+                      value={editForm.priority}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, priority: e.target.value as TaskPriority })
                       }
-                    }}
-                    placeholder={tr(lang, 'พิมพ์ชื่อเฟส เช่น จัดซื้ออุปกรณ์, Training...', 'Phase name...')}
-                    className="flex-1 min-w-[160px] rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-[#4258E8] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={savingInlinePhase || !inlinePhaseName.trim()}
-                    onClick={() => void handleCreateInlinePhase()}
-                    className="rounded-lg bg-[#4258E8] px-3 py-1 text-xs font-semibold text-white hover:bg-[#3448D4] disabled:opacity-40"
-                  >
-                    {savingInlinePhase
-                      ? tr(lang, 'กำลังเพิ่ม...', 'Adding...')
-                      : tr(lang, 'เพิ่มและเลือก', 'Add & Select')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setInlinePhaseTarget(null)}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-50"
-                  >
-                    {tr(lang, 'ยกเลิก', 'Cancel')}
-                  </button>
+                      className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                    >
+                      <option value="critical">{priorityLabel('critical', lang)}</option>
+                      <option value="high">{priorityLabel('high', lang)}</option>
+                      <option value="medium">{priorityLabel('medium', lang)}</option>
+                      <option value="low">{priorityLabel('low', lang)}</option>
+                    </select>
+                  </div>
                 </div>
-              )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-600">
-                    {tr(lang, 'เจ้าของงาน (Owner)', 'Owner')}
+                {/* Schedule: Start Date -> Due Date */}
+                <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                  <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
+                    {tr(lang, 'กำหนดเวลา', 'Schedule')}
                   </label>
-                  <input
-                    list="pm-team-owners"
-                    value={editForm.owner}
-                    onChange={(e) => setEditForm({ ...editForm, owner: e.target.value })}
-                    placeholder={tr(lang, 'เช่น ผู้จัดการโครงการ / เจ้าของงานหลัก', 'e.g. Project Owner')}
-                    className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
-                  />
+                  <div className="col-span-8 grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="mb-0.5 block text-[10px] text-slate-400">
+                        {tr(lang, 'วันที่เริ่ม', 'Start')}
+                      </span>
+                      <input
+                        type="date"
+                        value={editForm.startDate}
+                        onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
+                        className="w-full rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-[11.5px] text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <span className="mb-0.5 block text-[10px] text-slate-400">
+                        {tr(lang, 'กำหนดส่ง', 'Due')}
+                      </span>
+                      <input
+                        type="date"
+                        value={editForm.dueDate}
+                        onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })}
+                        className="w-full rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-[11.5px] text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-600">
-                    {tr(lang, 'ผู้รับผิดชอบ (Assignee)', 'Assignee')}
+
+                {/* Tags */}
+                <div className="grid grid-cols-12 items-center gap-2 py-2.5">
+                  <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
+                    {tr(lang, 'แท็ก (Tags)', 'Tags')}
                   </label>
-                  <input
-                    value={editForm.assignee}
-                    onChange={(e) => setEditForm({ ...editForm, assignee: e.target.value })}
-                    placeholder={tr(lang, 'เช่น ชื่อผู้ปฏิบัติงาน / ทีม', 'e.g. Alex / Design Team')}
-                    className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
-                  />
+                  <div className="col-span-8">
+                    <input
+                      value={editForm.tags}
+                      onChange={(e) => setEditForm({ ...editForm, tags: e.target.value })}
+                      placeholder={tr(lang, 'เช่น สำคัญ, ส่งมอบ (คั่นด้วยจุลภาค)', 'e.g. Priority, Delivery')}
+                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs text-[#232240] hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-600">
-                    {tr(lang, 'วันที่เริ่ม (Start Date)', 'Start Date')}
-                  </label>
-                  <input
-                    type="date"
-                    value={editForm.startDate}
-                    onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-600">
-                    {tr(lang, 'กำหนดส่ง (Due Date)', 'Due Date')}
-                  </label>
-                  <input
-                    type="date"
-                    value={editForm.dueDate}
-                    onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-600">
-                    {tr(lang, 'แท็ก (คั่นด้วยจุลภาค)', 'Tags')}
-                  </label>
-                  <input
-                    value={editForm.tags}
-                    onChange={(e) => setEditForm({ ...editForm, tags: e.target.value })}
-                    placeholder={tr(lang, 'เช่น สำคัญ, ส่งมอบ', 'e.g. Priority, Delivery')}
-                    className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
               {editForm.startDate && editForm.dueDate && editForm.dueDate < editForm.startDate && (
                 <p className="text-[11px] font-medium text-[#EC2873]">
                   * {tr(lang, 'กำหนดส่งอยู่ก่อนวันที่เริ่ม', 'Due date is before start date')}
                 </p>
               )}
 
-              {/* Sub-tasks Manager inside Edit Modal */}
-              <div className="rounded-2xl border border-slate-200 bg-[#F8FAFF] p-3.5 space-y-2.5">
+              {/* Description */}
+              <div>
+                <label className="mb-1.5 block text-[11.5px] font-semibold text-slate-500">
+                  {tr(lang, 'รายละเอียดงาน (Description)', 'Description')}
+                </label>
+                <textarea
+                  rows={3}
+                  value={editForm.description}
+                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                  placeholder={tr(
+                    lang,
+                    'เพิ่มรายละเอียด ขั้นตอนการทำงาน หรือเงื่อนไขที่ต้องตรวจสอบ...',
+                    'What is this task about? Add context, steps, or notes...'
+                  )}
+                  className="w-full rounded-2xl border border-[#ECEAF6] bg-[#FCFBFD] px-3.5 py-2.5 text-xs leading-relaxed text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {/* Asana-style Sub-tasks Section */}
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-[#1B223C]">
-                    <ListChecks className="h-4 w-4 text-[#4258E8]" />
-                    {tr(lang, 'งานย่อย (Sub-tasks)', 'Sub-tasks')}
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600">
+                    <ListChecks className="h-4 w-4 text-[var(--theme-sidebar)]" />
+                    {tr(lang, 'งานย่อย (Sub-tasks)', 'Subtasks')}
                   </span>
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#4258E8] border border-blue-100">
+                  <span className="rounded-full bg-[#F5F4FB] px-2.5 py-0.5 text-[11px] font-bold text-[#232240]">
                     {editForm.subtasks.filter((s) => s.isCompleted).length}/{editForm.subtasks.length}
                   </span>
                 </div>
 
-                {editForm.subtasks.length > 0 && (
-                  <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
-                    {editForm.subtasks.map((st, idx) => (
-                      <div
-                        key={st.id}
-                        className="flex items-center gap-2 rounded-xl border border-slate-100 bg-white px-2.5 py-1.5"
+                <div className="divide-y divide-[#F3F1FA] rounded-2xl border border-[#ECEAF6] bg-white">
+                  {editForm.subtasks.map((st, idx) => (
+                    <div
+                      key={st.id}
+                      className="flex items-center gap-2 px-3 py-2 hover:bg-[#FAF9FF] transition"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            subtasks: prev.subtasks.map((item, i) =>
+                              i === idx ? { ...item, isCompleted: !item.isCompleted } : item
+                            ),
+                          }))
+                        }
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ${
+                          st.isCompleted
+                            ? 'border-emerald-500 bg-emerald-500 text-white'
+                            : 'border-slate-300 bg-white text-transparent hover:border-emerald-500 hover:text-emerald-500'
+                        }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditForm((prev) => ({
-                              ...prev,
-                              subtasks: prev.subtasks.map((item, i) =>
-                                i === idx ? { ...item, isCompleted: !item.isCompleted } : item
-                              ),
-                            }))
-                          }
-                          className="shrink-0"
-                        >
-                          {st.isCompleted ? (
-                            <CheckSquare className="h-4 w-4 text-emerald-500" />
-                          ) : (
-                            <Square className="h-4 w-4 text-slate-400" />
-                          )}
-                        </button>
-                        <input
-                          value={st.title}
-                          onChange={(e) =>
-                            setEditForm((prev) => ({
-                              ...prev,
-                              subtasks: prev.subtasks.map((item, i) =>
-                                i === idx ? { ...item, title: e.target.value } : item
-                              ),
-                            }))
-                          }
-                          className={`flex-1 min-w-0 bg-transparent text-xs focus:outline-none ${
-                            st.isCompleted ? 'line-through text-slate-400' : 'text-slate-800'
-                          }`}
-                        />
-                        <input
-                          value={st.owner}
-                          onChange={(e) =>
-                            setEditForm((prev) => ({
-                              ...prev,
-                              subtasks: prev.subtasks.map((item, i) =>
-                                i === idx ? { ...item, owner: e.target.value } : item
-                              ),
-                            }))
-                          }
-                          placeholder="Owner"
-                          className="w-28 shrink-0 rounded-lg border border-slate-200 bg-[#F8FAFF] px-2 py-1 text-[11px] text-violet-700 placeholder:text-slate-400 focus:border-[#4258E8] focus:bg-white focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditForm((prev) => ({
-                              ...prev,
-                              subtasks: prev.subtasks.filter((_, i) => i !== idx),
-                            }))
-                          }
-                          className="shrink-0 rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                      </button>
+                      <input
+                        value={st.title}
+                        onChange={(e) =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            subtasks: prev.subtasks.map((item, i) =>
+                              i === idx ? { ...item, title: e.target.value } : item
+                            ),
+                          }))
+                        }
+                        className={`flex-1 min-w-0 bg-transparent text-xs focus:outline-none ${
+                          st.isCompleted ? 'line-through text-slate-400' : 'text-[#232240]'
+                        }`}
+                      />
+                      <input
+                        list="pm-team-owners"
+                        value={st.owner}
+                        onChange={(e) =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            subtasks: prev.subtasks.map((item, i) =>
+                              i === idx ? { ...item, owner: e.target.value } : item
+                            ),
+                          }))
+                        }
+                        placeholder="Owner"
+                        className="w-24 shrink-0 rounded-lg border border-transparent bg-[#F8F7FC] px-2 py-1 text-[11px] text-violet-700 placeholder:text-slate-400 hover:border-slate-200 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            subtasks: prev.subtasks.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="shrink-0 rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {/* Quick-Add Subtask Row */}
+                  <div className="flex items-center gap-2 px-3 py-2 bg-[#FCFBFD] rounded-b-2xl">
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <input
+                      value={editModalSubDraft.title}
+                      onChange={(e) =>
+                        setEditModalSubDraft((prev) => ({ ...prev, title: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddSubtaskToEditModal();
+                        }
+                      }}
+                      placeholder={tr(lang, 'เพิ่มงานย่อยใหม่แล้วกด Enter...', 'Add subtask + Enter...')}
+                      className="flex-1 min-w-0 bg-transparent text-xs text-[#232240] placeholder:text-slate-400 focus:outline-none"
+                    />
+                    <input
+                      list="pm-team-owners"
+                      value={editModalSubDraft.owner}
+                      onChange={(e) =>
+                        setEditModalSubDraft((prev) => ({ ...prev, owner: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddSubtaskToEditModal();
+                        }
+                      }}
+                      placeholder="Owner"
+                      className="w-24 shrink-0 rounded-lg border border-slate-200/70 bg-white px-2 py-1 text-[11px] text-slate-700 placeholder:text-slate-400 focus:border-[var(--theme-sidebar)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!editModalSubDraft.title.trim()}
+                      onClick={handleAddSubtaskToEditModal}
+                      className="theme-btn-primary shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold disabled:opacity-40"
+                    >
+                      {tr(lang, 'เพิ่ม', 'Add')}
+                    </button>
                   </div>
-                )}
-
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 pt-1">
-                  <input
-                    value={editModalSubDraft.title}
-                    onChange={(e) =>
-                      setEditModalSubDraft((prev) => ({ ...prev, title: e.target.value }))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddSubtaskToEditModal();
-                      }
-                    }}
-                    placeholder={tr(lang, 'เพิ่มชื่องานย่อยใหม่...', 'Add new sub-task...')}
-                    className="sm:col-span-7 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:outline-none"
-                  />
-                  <input
-                    value={editModalSubDraft.owner}
-                    onChange={(e) =>
-                      setEditModalSubDraft((prev) => ({ ...prev, owner: e.target.value }))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddSubtaskToEditModal();
-                      }
-                    }}
-                    placeholder={tr(lang, 'Owner งานย่อย', 'Sub-task owner')}
-                    className="sm:col-span-3 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={!editModalSubDraft.title.trim()}
-                    onClick={handleAddSubtaskToEditModal}
-                    className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-xl bg-[#4258E8] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#3448D4] disabled:opacity-40"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {tr(lang, 'เพิ่ม', 'Add')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await onDeleteTask(editingTask.id);
-                    setEditingTask(null);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-100"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {tr(lang, 'ลบงานนี้', 'Delete Task')}
-                </button>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditingTask(null)}
-                    className="rounded-xl border border-slate-200 px-4 py-2 font-semibold text-slate-600 hover:bg-slate-50"
-                  >
-                    {tr(lang, 'ยกเลิก', 'Cancel')}
-                  </button>
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#4258E8] px-4 py-2 font-semibold text-white hover:bg-[#3448D4]"
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    {tr(lang, 'บันทึกการแก้ไข', 'Save Changes')}
-                  </button>
                 </div>
               </div>
             </form>
-          </div>
-        </div>
+
+            {/* Sticky Footer */}
+            <div className="flex items-center justify-between border-t border-[#ECEAF6] bg-[#FAF9FD] px-5 py-3.5">
+              <span className="text-[11px] text-slate-400">
+                {tr(lang, 'กด Esc เพื่อปิดแถบรายละเอียด', 'Press Esc to close')}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingTask(null)}
+                  className="rounded-full border border-[#E2DFEE] bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  {tr(lang, 'ยกเลิก', 'Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  form="asana-task-detail-form"
+                  className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold shadow-sm"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {tr(lang, 'บันทึกการแก้ไข', 'Save Changes')}
+                </button>
+              </div>
+            </div>
+          </aside>
+        </>
       )}
     </div>
   );

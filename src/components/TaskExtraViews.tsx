@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowUpDown,
   Calendar as CalendarIcon,
+  Check,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -77,7 +78,7 @@ function toIsoDate(d: Date): string {
 }
 
 // ============================================================
-// 1. TABLE / LIST VIEW (Sortable + Inline Edit + Sub-tasks)
+// 1. ASANA-STYLE LIST VIEW (Grouped Sections + 1-Click Complete + Inline Add + DnD)
 // ============================================================
 interface TaskTableViewProps {
   lang: AppLanguage;
@@ -85,6 +86,7 @@ interface TaskTableViewProps {
   tasks: Task[];
   highlightedTaskId?: string | null;
   onEditTask: (task: Task) => void;
+  onCreateTaskInPhase?: (phase: ProjectPhase, title: string) => Promise<void>;
   onUpdateTask: (input: UpdateTaskInput) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
 }
@@ -97,12 +99,19 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   tasks,
   highlightedTaskId,
   onEditTask,
+  onCreateTaskInPhase,
   onUpdateTask,
   onDeleteTask,
 }) => {
+  const [groupBySection, setGroupBySection] = useState(true);
   const [sortKey, setSortKey] = useState<SortKey>('dueDate');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [inlineDrafts, setInlineDrafts] = useState<Record<string, string>>({});
+  const [savingSection, setSavingSection] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverPhase, setDragOverPhase] = useState<ProjectPhase | null>(null);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -113,8 +122,8 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
     }
   };
 
-  const sortedTasks = useMemo(() => {
-    const list = [...tasks];
+  const sortTaskList = (input: Task[]) => {
+    const list = [...input];
     list.sort((a, b) => {
       let cmp = 0;
       switch (sortKey) {
@@ -146,7 +155,9 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return list;
-  }, [tasks, sortKey, sortDir, phases]);
+  };
+
+  const sortedTasks = useMemo(() => sortTaskList(tasks), [tasks, sortKey, sortDir, phases]);
 
   const handleToggleSubtask = async (task: Task, subId: string) => {
     const nextSubs = (task.subtasks ?? []).map((st) =>
@@ -155,13 +166,17 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
     await onUpdateTask({ id: task.id, subtasks: nextSubs });
   };
 
-  if (tasks.length === 0) {
-    return (
-      <div className="soft-card p-10 text-center text-sm text-slate-400">
-        {tr(lang, 'ยังไม่มีงานตามตัวกรองที่เลือก', 'No tasks match the current filter')}
-      </div>
-    );
-  }
+  const handleInlineAdd = async (phaseId: ProjectPhase) => {
+    const title = (inlineDrafts[phaseId] ?? '').trim();
+    if (!title || !onCreateTaskInPhase || savingSection) return;
+    setSavingSection(phaseId);
+    try {
+      await onCreateTaskInPhase(phaseId, title);
+      setInlineDrafts((prev) => ({ ...prev, [phaseId]: '' }));
+    } finally {
+      setSavingSection(null);
+    }
+  };
 
   const ThBtn: React.FC<{ label: string; col: SortKey; className?: string }> = ({
     label,
@@ -172,8 +187,8 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
       <button
         type="button"
         onClick={() => toggleSort(col)}
-        className={`inline-flex items-center gap-1 hover:text-[#4258E8] transition ${
-          sortKey === col ? 'text-[#4258E8]' : ''
+        className={`inline-flex items-center gap-1 hover:text-[var(--theme-sidebar)] transition ${
+          sortKey === col ? 'text-[var(--theme-sidebar)]' : ''
         }`}
       >
         {label}
@@ -182,274 +197,514 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
     </th>
   );
 
+  const renderTaskRow = (task: Task) => {
+    const subs = task.subtasks ?? [];
+    const doneSubs = subs.filter((s) => s.isCompleted).length;
+    const isExpanded = Boolean(expandedRows[task.id]);
+    const isHighlighted = highlightedTaskId === task.id;
+    const isDone = task.status === 'done';
+    const dueDays = !isDone ? daysUntilDate(task.dueDate) : null;
+    const isOverdue = dueDays !== null && dueDays < 0;
+
+    return (
+      <React.Fragment key={task.id}>
+        <tr
+          draggable={groupBySection}
+          onDragStart={(e) => {
+            e.dataTransfer.setData('text/plain', task.id);
+            e.dataTransfer.effectAllowed = 'move';
+            setDraggingId(task.id);
+          }}
+          onDragEnd={() => {
+            setDraggingId(null);
+            setDragOverPhase(null);
+          }}
+          className={`group transition ${
+            draggingId === task.id
+              ? 'opacity-45 bg-[var(--theme-panel)]'
+              : isHighlighted
+              ? 'bg-[var(--theme-panel)]'
+              : isOverdue
+              ? 'bg-rose-50/40 hover:bg-rose-50/70'
+              : 'hover:bg-[#FAF9FF]'
+          }`}
+        >
+          {/* Title + Asana Check Circle + Subtask toggle */}
+          <td className="px-3 py-2 align-middle">
+            <div className="flex items-center gap-2">
+              {groupBySection && (
+                <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300 opacity-0 group-hover:opacity-100 transition" />
+              )}
+              {subs.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedRows((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
+                  }
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-[#232240]"
+                  title={tr(lang, 'แสดง/ซ่อนงานย่อย', 'Toggle sub-tasks')}
+                >
+                  {isExpanded ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              ) : (
+                <span className="w-4 shrink-0" />
+              )}
+
+              {/* Asana 1-Click Check Circle */}
+              <button
+                type="button"
+                onClick={() =>
+                  void onUpdateTask({ id: task.id, status: isDone ? 'in_progress' : 'done' })
+                }
+                title={
+                  isDone
+                    ? tr(lang, 'ยกเลิกเสร็จสิ้น', 'Mark incomplete')
+                    : tr(lang, 'ทำเครื่องหมายว่าเสร็จสิ้น', 'Mark complete')
+                }
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                  isDone
+                    ? 'border-emerald-500 bg-emerald-500 text-white'
+                    : 'border-slate-300 bg-white text-transparent hover:border-emerald-500 hover:text-emerald-500'
+                }`}
+              >
+                <Check className="h-3 w-3 stroke-[3]" />
+              </button>
+
+              <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onEditTask(task)}
+                    className={`text-left font-semibold leading-snug hover:text-[var(--theme-sidebar)] transition ${
+                      isDone ? 'text-slate-400 line-through' : 'text-[#232240]'
+                    }`}
+                  >
+                    {task.title}
+                  </button>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    {subs.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedRows((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
+                        }
+                        className="inline-flex items-center gap-1 rounded bg-[var(--theme-panel)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--theme-sidebar)]"
+                      >
+                        <ListChecks className="h-2.5 w-2.5" />
+                        {doneSubs}/{subs.length}
+                      </button>
+                    )}
+                    {isOverdue && (
+                      <span className="rounded bg-[#F8566D] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {tr(
+                          lang,
+                          `เลยกำหนด ${Math.abs(dueDays!)} วัน`,
+                          `Overdue ${Math.abs(dueDays!)}d`
+                        )}
+                      </span>
+                    )}
+                    {task.tags.slice(0, 2).map((tag) => (
+                      <span key={tag} className="text-[10px] font-medium text-slate-400">
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Asana Hover "Details ›" Button */}
+                <button
+                  type="button"
+                  onClick={() => onEditTask(task)}
+                  className="opacity-0 group-hover:opacity-100 shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-500 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition"
+                >
+                  {tr(lang, 'รายละเอียด ›', 'Details ›')}
+                </button>
+              </div>
+            </div>
+          </td>
+
+          {/* Phase inline select */}
+          {!groupBySection && (
+            <td className="px-3 py-2 align-middle">
+              <select
+                value={task.phase}
+                onChange={(e) =>
+                  void onUpdateTask({
+                    id: task.id,
+                    phase: e.target.value as ProjectPhase,
+                  })
+                }
+                className="max-w-[130px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:border-[var(--theme-sidebar)] focus:outline-none"
+              >
+                {phases.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.shortLabel}
+                  </option>
+                ))}
+              </select>
+            </td>
+          )}
+
+          {/* Status inline select */}
+          <td className="px-3 py-2 align-middle">
+            <select
+              value={task.status}
+              onChange={(e) =>
+                void onUpdateTask({
+                  id: task.id,
+                  status: e.target.value as TaskStatus,
+                })
+              }
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold focus:outline-none ${
+                STATUS_PILL[task.status]
+              }`}
+            >
+              <option value="todo">{statusLabel('todo', lang)}</option>
+              <option value="pending">{statusLabel('pending', lang)}</option>
+              <option value="in_progress">{statusLabel('in_progress', lang)}</option>
+              <option value="hold">{statusLabel('hold', lang)}</option>
+              <option value="done">{statusLabel('done', lang)}</option>
+            </select>
+          </td>
+
+          {/* Priority inline select */}
+          <td className="px-3 py-2 align-middle">
+            <select
+              value={task.priority}
+              onChange={(e) =>
+                void onUpdateTask({
+                  id: task.id,
+                  priority: e.target.value as TaskPriority,
+                })
+              }
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase focus:outline-none ${
+                PRIORITY_BADGE[task.priority]
+              }`}
+            >
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </td>
+
+          {/* Owner / Assignee */}
+          <td className="px-3 py-2 align-middle">
+            <div className="flex items-center gap-1.5">
+              {task.owner || task.assignee ? (
+                <>
+                  <span
+                    style={{ backgroundColor: 'var(--theme-sidebar)' }}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9.5px] font-bold text-white"
+                  >
+                    {(task.owner || task.assignee).slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 leading-tight">
+                    {task.owner && (
+                      <div className="truncate text-[11px] font-semibold text-[#232240]">
+                        {task.owner}
+                      </div>
+                    )}
+                    {task.assignee && (
+                      <div className="truncate text-[10px] text-slate-400">{task.assignee}</div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onEditTask(task)}
+                  className="text-[11px] text-slate-300 hover:text-slate-500"
+                >
+                  + {tr(lang, 'กำหนด Owner', 'Assign')}
+                </button>
+              )}
+            </div>
+          </td>
+
+          {/* Start Date */}
+          <td className="px-3 py-2 align-middle">
+            <input
+              type="date"
+              value={task.startDate || ''}
+              onChange={(e) => void onUpdateTask({ id: task.id, startDate: e.target.value })}
+              className="rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[11px] text-slate-600 hover:border-slate-200 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+            />
+          </td>
+
+          {/* Due Date */}
+          <td className="px-3 py-2 align-middle">
+            <input
+              type="date"
+              value={task.dueDate || ''}
+              onChange={(e) => void onUpdateTask({ id: task.id, dueDate: e.target.value })}
+              className={`rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[11px] hover:border-slate-200 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none ${
+                isOverdue ? 'font-bold text-[#F8566D]' : 'text-slate-600'
+              }`}
+            />
+          </td>
+
+          {/* Actions */}
+          <td className="px-3 py-2 align-middle text-right">
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onEditTask(task)}
+                title={tr(lang, 'เปิดแผงรายละเอียด', 'Open details')}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-[var(--theme-panel)] hover:text-[var(--theme-sidebar)]"
+              >
+                <Edit2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void onDeleteTask(task.id)}
+                title={tr(lang, 'ลบงาน', 'Delete task')}
+                className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </td>
+        </tr>
+
+        {/* Expanded Sub-task rows */}
+        {isExpanded &&
+          subs.map((st) => (
+            <tr key={st.id} className="bg-[#FCFBFF]">
+              <td colSpan={groupBySection ? 3 : 4} className="py-1.5 pl-14 pr-3">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleSubtask(task, st.id)}
+                  className="flex items-center gap-2 text-left text-[11.5px]"
+                >
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      st.isCompleted
+                        ? 'border-emerald-500 bg-emerald-500 text-white'
+                        : 'border-slate-300 bg-white text-transparent hover:border-emerald-500'
+                    }`}
+                  >
+                    <Check className="h-2.5 w-2.5 stroke-[3]" />
+                  </span>
+                  <span
+                    className={
+                      st.isCompleted ? 'line-through text-slate-400' : 'text-slate-700'
+                    }
+                  >
+                    {st.title}
+                  </span>
+                </button>
+              </td>
+              <td colSpan={4} className="px-3 py-1.5">
+                {st.owner && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                    <UserCheck className="h-2.5 w-2.5" />
+                    {st.owner}
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+      </React.Fragment>
+    );
+  };
+
   return (
     <div className="soft-card overflow-hidden">
+      {/* Asana List Mode Switcher Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EEF8] bg-[#FAF9FF] px-4 py-2 text-xs">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setGroupBySection(true)}
+            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+              groupBySection
+                ? 'theme-btn-primary'
+                : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-400'
+            }`}
+          >
+            {tr(lang, 'จัดกลุ่มตามเฟส (Asana Sections)', 'Group by Section')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setGroupBySection(false)}
+            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+              !groupBySection
+                ? 'theme-btn-primary'
+                : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-400'
+            }`}
+          >
+            {tr(lang, 'ตารางรวมทั้งหมด (Flat List)', 'Flat Table')}
+          </button>
+        </div>
+        <span className="text-[11px] text-slate-400">
+          {tr(
+            lang,
+            'กดวงกลม ✓ เพื่อจบงานทันที · คลิกชื่องานเพื่อเปิดแผงรายละเอียดด้านขวา · ลากแถวข้ามเฟสได้',
+            'Click ○ to complete · Click any task for Right Detail Drawer · Drag rows across sections'
+          )}
+        </span>
+      </div>
+
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] border-collapse text-xs">
+        <table className="w-full min-w-[960px] border-collapse text-xs">
           <thead>
-            <tr className="border-b border-slate-200/80 bg-[#F4F7FF]">
-              <ThBtn label={tr(lang, 'ชื่องาน & งานย่อย', 'Task & Sub-tasks')} col="title" className="min-w-[240px]" />
-              <ThBtn label={tr(lang, 'เฟส', 'Phase')} col="phase" />
+            <tr className="border-b border-[#ECEAF6] bg-white">
+              <ThBtn
+                label={tr(lang, 'ชื่องาน & งานย่อย', 'Task Name')}
+                col="title"
+                className="min-w-[290px]"
+              />
+              {!groupBySection && <ThBtn label={tr(lang, 'เฟส', 'Section')} col="phase" />}
               <ThBtn label={tr(lang, 'สถานะ', 'Status')} col="status" />
               <ThBtn label={tr(lang, 'ความสำคัญ', 'Priority')} col="priority" />
-              <ThBtn label={tr(lang, 'Owner / ผู้รับผิดชอบ', 'Owner / Assignee')} col="owner" />
+              <ThBtn label={tr(lang, 'Owner / ผู้รับผิดชอบ', 'Assignee')} col="owner" />
               <ThBtn label={tr(lang, 'วันที่เริ่ม', 'Start')} col="startDate" />
-              <ThBtn label={tr(lang, 'กำหนดส่ง', 'Due')} col="dueDate" />
+              <ThBtn label={tr(lang, 'กำหนดส่ง', 'Due Date')} col="dueDate" />
               <th className="px-3 py-2.5 text-right text-[11px] font-bold text-[#5C6682]">
                 {tr(lang, 'จัดการ', 'Actions')}
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {sortedTasks.map((task) => {
-              const subs = task.subtasks ?? [];
-              const doneSubs = subs.filter((s) => s.isCompleted).length;
-              const isExpanded = Boolean(expandedRows[task.id]);
-              const isHighlighted = highlightedTaskId === task.id;
-              const dueDays = task.status !== 'done' ? daysUntilDate(task.dueDate) : null;
-              const isOverdue = dueDays !== null && dueDays < 0;
 
-              return (
-                <React.Fragment key={task.id}>
-                  <tr
-                    className={`transition ${
-                      isHighlighted
-                        ? 'bg-[#EFF4FF]'
-                        : isOverdue
-                        ? 'bg-rose-50/40 hover:bg-rose-50/70'
-                        : 'hover:bg-[#F8FAFF]'
-                    }`}
-                  >
-                    {/* Title + Subtask toggle */}
-                    <td className="px-3 py-2.5 align-middle">
-                      <div className="flex items-start gap-2">
-                        {subs.length > 0 ? (
+          {groupBySection ? (
+            <tbody>
+              {phases.map((phase) => {
+                const sectionTasks = sortTaskList(tasks.filter((t) => t.phase === phase.id));
+                const doneCount = sectionTasks.filter((t) => t.status === 'done').length;
+                const isCollapsed = Boolean(collapsedSections[phase.id]);
+                const isOver = dragOverPhase === phase.id;
+                const draft = inlineDrafts[phase.id] ?? '';
+
+                return (
+                  <React.Fragment key={phase.id}>
+                    {/* Collapsible Asana Section Header */}
+                    <tr
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverPhase !== phase.id) setDragOverPhase(phase.id);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          setDragOverPhase((prev) => (prev === phase.id ? null : prev));
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const taskId = e.dataTransfer.getData('text/plain') || draggingId;
+                        setDragOverPhase(null);
+                        setDraggingId(null);
+                        if (!taskId) return;
+                        const dragged = tasks.find((t) => t.id === taskId);
+                        if (dragged && dragged.phase !== phase.id) {
+                          void onUpdateTask({ id: taskId, phase: phase.id });
+                        }
+                      }}
+                      className={`border-y border-[#ECEAF6] transition ${
+                        isOver ? 'bg-[var(--theme-panel)] ring-2 ring-inset ring-[var(--theme-sidebar)]' : 'bg-[#F8F7FC]'
+                      }`}
+                    >
+                      <td colSpan={7} className="px-3 py-2">
+                        <div className="flex items-center justify-between gap-2">
                           <button
                             type="button"
                             onClick={() =>
-                              setExpandedRows((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
+                              setCollapsedSections((prev) => ({
+                                ...prev,
+                                [phase.id]: !prev[phase.id],
+                              }))
                             }
-                            className="mt-0.5 rounded p-0.5 text-slate-400 hover:bg-[#EEF2FF] hover:text-[#4258E8]"
-                            title={tr(lang, 'แสดง/ซ่อนงานย่อย', 'Toggle sub-tasks')}
+                            className="inline-flex items-center gap-2 text-left text-xs font-bold text-[#232240] hover:text-[var(--theme-sidebar)]"
                           >
-                            {isExpanded ? (
-                              <ChevronDown className="h-3.5 w-3.5" />
+                            {isCollapsed ? (
+                              <ChevronRight className="h-4 w-4 text-slate-400" />
                             ) : (
-                              <ChevronRight className="h-3.5 w-3.5" />
+                              <ChevronDown className="h-4 w-4 text-slate-400" />
                             )}
-                          </button>
-                        ) : (
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => onEditTask(task)}
-                            className={`text-left font-bold leading-snug hover:text-[#4258E8] transition ${
-                              task.status === 'done'
-                                ? 'text-slate-400 line-through'
-                                : 'text-[#1B223C]'
-                            }`}
-                          >
-                            {task.title}
-                          </button>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            {subs.length > 0 && (
-                              <span className="inline-flex items-center gap-1 rounded bg-[#EEF2FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#4258E8]">
-                                <ListChecks className="h-2.5 w-2.5" />
-                                {doneSubs}/{subs.length}
-                              </span>
-                            )}
-                            {isOverdue && (
-                              <span className="rounded bg-[#EC2873] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                                {tr(
-                                  lang,
-                                  `เลยกำหนด ${Math.abs(dueDays!)} วัน`,
-                                  `Overdue ${Math.abs(dueDays!)}d`
-                                )}
-                              </span>
-                            )}
-                            {task.tags.slice(0, 2).map((tag) => (
-                              <span
-                                key={tag}
-                                className="text-[10px] font-medium text-slate-400"
-                              >
-                                #{tag}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Phase inline select */}
-                    <td className="px-3 py-2.5 align-middle">
-                      <select
-                        value={task.phase}
-                        onChange={(e) =>
-                          void onUpdateTask({
-                            id: task.id,
-                            phase: e.target.value as ProjectPhase,
-                          })
-                        }
-                        className="max-w-[130px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:border-[#4258E8] focus:outline-none"
-                      >
-                        {phases.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.shortLabel}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-
-                    {/* Status inline select */}
-                    <td className="px-3 py-2.5 align-middle">
-                      <select
-                        value={task.status}
-                        onChange={(e) =>
-                          void onUpdateTask({
-                            id: task.id,
-                            status: e.target.value as TaskStatus,
-                          })
-                        }
-                        className={`rounded-lg border px-2 py-1 text-[11px] font-semibold focus:outline-none ${
-                          STATUS_PILL[task.status]
-                        }`}
-                      >
-                        <option value="todo">{statusLabel('todo', lang)}</option>
-                        <option value="pending">{statusLabel('pending', lang)}</option>
-                        <option value="in_progress">{statusLabel('in_progress', lang)}</option>
-                        <option value="hold">{statusLabel('hold', lang)}</option>
-                        <option value="done">{statusLabel('done', lang)}</option>
-                      </select>
-                    </td>
-
-                    {/* Priority inline select */}
-                    <td className="px-3 py-2.5 align-middle">
-                      <select
-                        value={task.priority}
-                        onChange={(e) =>
-                          void onUpdateTask({
-                            id: task.id,
-                            priority: e.target.value as TaskPriority,
-                          })
-                        }
-                        className={`rounded-lg border px-2 py-1 text-[11px] font-bold uppercase focus:outline-none ${
-                          PRIORITY_BADGE[task.priority]
-                        }`}
-                      >
-                        <option value="critical">Critical</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                    </td>
-
-                    {/* Owner / Assignee */}
-                    <td className="px-3 py-2.5 align-middle">
-                      <div className="space-y-0.5">
-                        {task.owner && (
-                          <div className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-violet-700">
-                            <UserCheck className="h-3 w-3" />
-                            {task.owner}
-                          </div>
-                        )}
-                        {task.assignee && (
-                          <div className="text-[10.5px] text-slate-500">{task.assignee}</div>
-                        )}
-                        {!task.owner && !task.assignee && (
-                          <span className="text-[11px] text-slate-300">—</span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Start Date */}
-                    <td className="px-3 py-2.5 align-middle">
-                      <input
-                        type="date"
-                        value={task.startDate || ''}
-                        onChange={(e) =>
-                          void onUpdateTask({ id: task.id, startDate: e.target.value })
-                        }
-                        className="rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[11px] text-slate-600 hover:border-slate-200 focus:border-[#4258E8] focus:bg-white focus:outline-none"
-                      />
-                    </td>
-
-                    {/* Due Date */}
-                    <td className="px-3 py-2.5 align-middle">
-                      <input
-                        type="date"
-                        value={task.dueDate || ''}
-                        onChange={(e) =>
-                          void onUpdateTask({ id: task.id, dueDate: e.target.value })
-                        }
-                        className={`rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[11px] hover:border-slate-200 focus:border-[#4258E8] focus:bg-white focus:outline-none ${
-                          isOverdue ? 'font-bold text-[#EC2873]' : 'text-slate-600'
-                        }`}
-                      />
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-3 py-2.5 align-middle text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onEditTask(task)}
-                          title={tr(lang, 'แก้ไขงาน', 'Edit task')}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-[#EEF2FF] hover:text-[#4258E8]"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteTask(task.id)}
-                          title={tr(lang, 'ลบงาน', 'Delete task')}
-                          className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-
-                  {/* Expanded Sub-task rows */}
-                  {isExpanded &&
-                    subs.map((st) => (
-                      <tr key={st.id} className="bg-[#FAFBFD]">
-                        <td colSpan={4} className="py-1.5 pl-10 pr-3">
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleSubtask(task, st.id)}
-                            className="flex items-center gap-2 text-left text-[11.5px]"
-                          >
-                            {st.isCompleted ? (
-                              <CheckSquare className="h-3.5 w-3.5 text-emerald-500" />
-                            ) : (
-                              <Square className="h-3.5 w-3.5 text-slate-400" />
-                            )}
-                            <span
-                              className={
-                                st.isCompleted ? 'line-through text-slate-400' : 'text-slate-700'
-                              }
-                            >
-                              {st.title}
+                            <span>{phase.label}</span>
+                            <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-500 border border-[#ECEAF6]">
+                              {doneCount}/{sectionTasks.length}
                             </span>
                           </button>
-                        </td>
-                        <td colSpan={4} className="px-3 py-1.5">
-                          {st.owner && (
-                            <span className="inline-flex items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
-                              <UserCheck className="h-2.5 w-2.5" />
-                              {st.owner}
+
+                          {isOver && (
+                            <span className="text-[11px] font-bold text-[var(--theme-sidebar)]">
+                              {tr(lang, `วางที่นี่เพื่อย้ายเข้า "${phase.shortLabel}"`, `Drop to move to "${phase.shortLabel}"`)}
                             </span>
                           )}
-                        </td>
-                      </tr>
-                    ))}
-                </React.Fragment>
-              );
-            })}
-          </tbody>
+                        </div>
+                      </td>
+                    </tr>
+
+                    {!isCollapsed && (
+                      <>
+                        {sectionTasks.map(renderTaskRow)}
+                        {/* Asana Rapid-Fire Inline "+ Add task..." Row */}
+                        {onCreateTaskInPhase && (
+                          <tr className="border-b border-[#F2F0FA] bg-white hover:bg-[#FCFBFF]">
+                            <td colSpan={7} className="px-3 py-1.5 pl-12">
+                              <div className="flex items-center gap-2">
+                                <Plus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                <input
+                                  value={draft}
+                                  disabled={savingSection === phase.id}
+                                  onChange={(e) =>
+                                    setInlineDrafts((prev) => ({
+                                      ...prev,
+                                      [phase.id]: e.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      void handleInlineAdd(phase.id);
+                                    }
+                                  }}
+                                  placeholder={tr(
+                                    lang,
+                                    `เพิ่มงานใน "${phase.shortLabel}" แล้วกด Enter...`,
+                                    `Add task to "${phase.shortLabel}" + Enter...`
+                                  )}
+                                  className="w-full max-w-md bg-transparent py-1 text-xs text-[#232240] placeholder:text-slate-400 focus:outline-none"
+                                />
+                                {draft.trim() && (
+                                  <button
+                                    type="button"
+                                    disabled={savingSection === phase.id}
+                                    onClick={() => void handleInlineAdd(phase.id)}
+                                    className="theme-btn-primary rounded-full px-3 py-1 text-[10.5px] font-semibold"
+                                  >
+                                    {tr(lang, 'เพิ่ม', 'Add')}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          ) : (
+            <tbody className="divide-y divide-slate-100">
+              {sortedTasks.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-10 text-center text-sm text-slate-400">
+                    {tr(lang, 'ยังไม่มีงานตามตัวกรองที่เลือก', 'No tasks match the current filter')}
+                  </td>
+                </tr>
+              ) : (
+                sortedTasks.map(renderTaskRow)
+              )}
+            </tbody>
+          )}
         </table>
       </div>
     </div>
