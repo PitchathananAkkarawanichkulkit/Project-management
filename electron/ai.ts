@@ -493,9 +493,9 @@ ${recMarkdown}`,
 }
 
 export const GEMINI_FALLBACK_MODELS = [
+  'gemini-4-neon',
   'gemini-2.5-flash',
   'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
 ] as const;
 
 export function normalizeGeminiModel(raw: string): string {
@@ -507,7 +507,14 @@ export function normalizeGeminiModel(raw: string): string {
 
   if (
     !cleaned ||
+    cleaned === 'neon' ||
     cleaned === 'gemini' ||
+    cleaned === 'gemini-neon' ||
+    cleaned === 'gemini-4-neon'
+  ) {
+    return 'gemini-4-neon';
+  }
+  if (
     cleaned === 'flash' ||
     cleaned === 'gemini-flash' ||
     cleaned === 'gemini-1.5-flash' ||

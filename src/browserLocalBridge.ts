@@ -44,7 +44,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   language: 'th',
   aiProvider: 'demo',
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-4-neon',
   openaiApiKey: '',
   openaiModel: 'gpt-4o-mini',
   openaiBaseUrl: 'https://api.openai.com/v1',

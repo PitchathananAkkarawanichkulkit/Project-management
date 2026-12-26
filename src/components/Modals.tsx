@@ -597,21 +597,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <div>
                 <label className="mb-1 block font-semibold text-slate-600">
-                  {tr(lang, 'ชื่อโมเดล Gemini (แนะนำ: gemini-2.5-flash)', 'Gemini Model (Recommended: gemini-2.5-flash)')}
+                  {tr(lang, 'ชื่อโมเดล Gemini (แนะนำ: gemini-4-neon)', 'Gemini Model (Recommended: gemini-4-neon)')}
                 </label>
                 <input
                   value={form.geminiModel}
                   onChange={(e) => setForm({ ...form, geminiModel: e.target.value })}
-                  placeholder="gemini-2.5-flash"
+                  placeholder="gemini-4-neon"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800"
                 />
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {(
                     [
-                      { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (แนะนำ)' },
+                      { id: 'gemini-4-neon', label: 'gemini-4-neon (Neon แนะนำ)' },
+                      { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash' },
                       { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro' },
                       { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash' },
-                      { id: 'gemini-2.0-flash-lite', label: 'gemini-2.0-flash-lite' },
                     ] as const
                   ).map((m) => (
                     <button
