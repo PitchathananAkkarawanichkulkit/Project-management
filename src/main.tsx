@@ -3,8 +3,10 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { ensureWebBridge } from './webBridge';
+import { applyThemeToDocument, loadSavedTheme } from './theme';
 
 ensureWebBridge();
+applyThemeToDocument(loadSavedTheme());
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },

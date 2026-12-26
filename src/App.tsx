@@ -20,14 +20,22 @@ import {
   Layers,
   LayoutGrid,
   ListTodo,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  RotateCcw,
   Search,
   Settings,
   Share2,
   Trash2,
 } from 'lucide-react';
+import {
+  loadSavedTheme,
+  saveAndApplyTheme,
+  THEME_PRESETS,
+  type AppThemeConfig,
+} from './theme';
 import { daysUntilDate } from '@shared/advisor';
 import {
   createCustomPhaseDefinition,
@@ -123,6 +131,12 @@ export function App() {
   })();
   const [onlineCount, setOnlineCount] = useState<number>(1);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showThemePopover, setShowThemePopover] = useState(false);
+  const [theme, setTheme] = useState<AppThemeConfig>(loadSavedTheme);
+  const handleUpdateTheme = (next: AppThemeConfig) => {
+    setTheme(next);
+    saveAndApplyTheme(next);
+  };
   const [dashboardFocus, setDashboardFocus] = useState<DashboardFocus>('all');
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() => {
     try {
@@ -553,602 +567,646 @@ export function App() {
     : 0;
 
   return (
-    <div className="ambient-canvas flex h-screen w-screen flex-col overflow-hidden text-[#232B42]">
-      {isReadOnly && (
-        <div className="flex shrink-0 items-center justify-center gap-2 bg-gradient-to-r from-[#5B8BFF] to-[#8B6CF6] px-4 py-1.5 text-[11.5px] font-semibold text-white">
-          <Eye className="h-3.5 w-3.5" />
-          <span>
-            {tr(
-              lang,
-              'โหมดดูอย่างเดียว (Read-Only Shared View) · ข้อมูลอัปเดตแบบเรียลไทม์อัตโนมัติ',
-              'Read-Only Shared View · Updates automatically in real time'
-            )}
-          </span>
-        </div>
-      )}
-      {/* === TOP HEADER BAR (PM Command Header) === */}
-      <header className="relative z-30 flex h-[72px] shrink-0 items-center justify-between gap-3 px-5">
-        {/* Left: Project Selector Pill + Target Countdown & Health Chip */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          {bundle ? (
-            <>
-              <div className="flex items-center gap-1.5 rounded-full border border-[#E5ECFA] bg-white px-2.5 py-1.5 shadow-[0_2px_10px_rgba(79,129,255,0.06)]">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#5B8BFF] via-[#8B6CF6] to-[#FF8A5B] text-[10px] font-bold text-white shadow-xs">
-                  {bundle.project.code.slice(0, 2)}
-                </span>
-                <div className="relative min-w-0 max-w-[175px]">
-                  <select
-                    value={bundle.project.id}
-                    onChange={(e) => void handleSelectProject(e.target.value)}
-                    title={bundle.project.name}
-                    className="w-full appearance-none bg-transparent pr-5 text-xs font-semibold text-[#232B42] focus:outline-none cursor-pointer truncate"
-                  >
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(true)}
-                  title={tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#EEF3FF] text-[#4F81FF] hover:bg-[#4F81FF] hover:text-white transition"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              {/* Project Countdown & Health Score Pill */}
-              <div className="hidden 2xl:flex items-center gap-2 rounded-full border border-[#E5ECFA] bg-white px-3 py-1.5 text-[11px] font-medium text-slate-600">
-                <span className="inline-flex items-center gap-1">
-                  <CalendarClock
-                    className={`h-3.5 w-3.5 ${
-                      daysToTarget !== null && daysToTarget < 0
-                        ? 'text-[#FF6B6B]'
-                        : daysToTarget !== null && daysToTarget <= 7
-                        ? 'text-[#F5B731]'
-                        : 'text-[#4F81FF]'
-                    }`}
-                  />
-                  {daysToTarget !== null ? (
-                    daysToTarget >= 0 ? (
-                      <span>
-                        {tr(lang, `เหลือ ${daysToTarget} วัน`, `${daysToTarget}d left`)}
-                      </span>
-                    ) : (
-                      <span className="font-bold text-[#FF6B6B]">
-                        {tr(lang, `เลยเป้า ${Math.abs(daysToTarget)} วัน`, `Overdue ${Math.abs(daysToTarget)}d`)}
-                      </span>
-                    )
-                  ) : (
-                    <span className="text-slate-400">{tr(lang, 'ยังไม่ตั้งวันเป้าหมาย', 'No target date')}</span>
-                  )}
-                </span>
-                <span className="text-slate-200">|</span>
-                <span className="inline-flex items-center gap-1">
-                  <HeartPulse
-                    className={`h-3.5 w-3.5 ${
-                      bundle.project.stats.healthScore >= 80
-                        ? 'text-[#22C59B]'
-                        : bundle.project.stats.healthScore >= 60
-                        ? 'text-[#F5B731]'
-                        : 'text-[#FF6B6B]'
-                    }`}
-                  />
-                  <strong className="text-[#232B42]">{bundle.project.stats.healthScore}</strong>/100
-                </span>
-              </div>
-            </>
-          ) : (
+    <div className="ambient-canvas flex h-screen w-screen overflow-hidden text-[#232240]">
+      {/* === LEFT SOLID COLORED SIDEBAR WITH CURVED WHITE ACTIVE CUTOUT === */}
+      <aside
+        style={{ backgroundColor: 'var(--theme-sidebar)' }}
+        className={`relative z-30 flex h-full shrink-0 flex-col justify-between py-5 text-white transition-all duration-200 ${
+          sidebarExpanded ? 'w-[222px]' : 'w-[80px]'
+        }`}
+      >
+        <div>
+          {/* Top Brand Mark + Expand/Collapse Button */}
+          <div
+            className={`mb-7 flex items-center ${
+              sidebarExpanded ? 'justify-between px-4' : 'flex-col gap-2.5 px-2'
+            }`}
+          >
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#5B8BFF] to-[#4674F5] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(79,129,255,0.28)] hover:brightness-105 transition"
+              onClick={() => setActiveTab('overview')}
+              className="flex items-center gap-2 text-left focus:outline-none"
+              title="Project Management"
             >
-              <FolderPlus className="h-3.5 w-3.5" />
-              {tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
+              <span
+                style={{ backgroundColor: 'var(--theme-hero)' }}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold text-white shadow-md"
+              >
+                PM
+              </span>
+              {sidebarExpanded && (
+                <span className="truncate text-sm font-bold tracking-tight text-white">
+                  Project Hub
+                </span>
+              )}
             </button>
-          )}
-        </div>
 
-        {/* Center: PM Focus Filter Pills (All Overview / Due in 7d / Overdue & Hold / Reports) */}
-        <div className="hidden lg:flex items-center gap-1.5">
-          {(
-            [
-              { id: 'all', label: tr(lang, 'ภาพรวมทั้งหมด', 'All Overview'), count: undefined },
-              { id: 'due_soon', label: tr(lang, 'ใกล้ครบกำหนด (7 วัน)', 'Due in 7d'), count: dueSoonCount },
-              { id: 'attention', label: tr(lang, 'เลยกำหนด / Hold', 'Overdue / Hold'), count: attentionCount },
-            ] as Array<{ id: DashboardFocus; label: string; count?: number }>
-          ).map((item) => {
-            const active = activeTab === 'overview' && dashboardFocus === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setDashboardFocus(item.id);
-                  if (activeTab !== 'overview') setActiveTab('overview');
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition ${
-                  active
-                    ? 'bg-gradient-to-r from-[#5B8BFF] to-[#4674F5] text-white shadow-[0_4px_14px_rgba(79,129,255,0.28)]'
-                    : 'border border-[#E5ECFA] bg-white text-[#5B6785] hover:border-[#4F81FF] hover:text-[#4F81FF]'
-                }`}
-              >
-                <span>{item.label}</span>
-                {item.count !== undefined && item.count > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                      active
-                        ? 'bg-white/25 text-white'
-                        : item.id === 'attention'
-                        ? 'bg-[#FFF1F1] text-[#FF6B6B]'
-                        : 'bg-[#FFF8E6] text-[#D99B00]'
-                    }`}
-                  >
-                    {item.count}
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              title={
+                sidebarExpanded
+                  ? tr(lang, 'ย่อแถบเมนู (ไอคอนอย่างเดียว)', 'Collapse sidebar')
+                  : tr(lang, 'กางแถบเมนู (แสดงชื่อเมนู)', 'Expand sidebar')
+              }
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/85 hover:bg-white/20 hover:text-white transition"
+            >
+              {sidebarExpanded ? (
+                <PanelLeftClose className="h-4 w-4" />
+              ) : (
+                <PanelLeftOpen className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+
+          {/* Primary Nav Items with Curved White Cutout Active Tab */}
+          <nav className="space-y-1.5 pl-3">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  title={item.label}
+                  className={`relative flex w-full items-center transition ${
+                    sidebarExpanded
+                      ? 'justify-between gap-2 py-3 pl-4 pr-4'
+                      : 'justify-center py-3.5 pr-3 pl-3'
+                  } ${
+                    active
+                      ? 'sidebar-active-cutout font-bold'
+                      : 'rounded-l-full text-white/75 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="h-[19px] w-[19px] shrink-0" />
+                    {sidebarExpanded && <span className="truncate text-xs">{item.label}</span>}
                   </span>
-                )}
-              </button>
-            );
-          })}
-          {bundle && (
-            <>
-              <button
-                type="button"
-                onClick={() => void handleExportProjectExcel(bundle.project.id)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#CBEFE2] bg-[#ECFCF5] px-3.5 py-2 text-xs font-semibold text-[#18A57E] hover:bg-[#22C59B] hover:text-white transition"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                Excel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleExportProjectReport(bundle.project.id, 'pdf')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E5ECFA] bg-white px-3.5 py-2 text-xs font-medium text-[#5B6785] hover:border-[#4F81FF] hover:text-[#4F81FF] transition"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {tr(lang, 'รายงาน PDF', 'PDF Report')}
-              </button>
-            </>
-          )}
+
+                  {item.badge !== undefined && (
+                    <span
+                      style={
+                        active
+                          ? { backgroundColor: 'var(--theme-accent)', color: '#FFFFFF' }
+                          : undefined
+                      }
+                      className={`${
+                        sidebarExpanded
+                          ? 'flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold'
+                          : 'absolute right-2.5 top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold'
+                      } ${active ? '' : 'bg-[#FFA400] text-white'}`}
+                    >
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            {bundle && (
+              <div className="my-3 mr-3 border-t border-white/15 pt-3 space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowManagePhasesModal(true)}
+                  title={tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
+                  className={`flex w-full items-center rounded-l-full text-white/75 hover:bg-white/10 hover:text-white transition ${
+                    sidebarExpanded ? 'gap-3 py-2.5 pl-4 pr-4 text-xs' : 'justify-center py-3 pr-3 pl-3'
+                  }`}
+                >
+                  <Layers className="h-[18px] w-[18px] shrink-0" />
+                  {sidebarExpanded && (
+                    <span className="truncate">{tr(lang, 'จัดการเฟส', 'Phases')}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openImportAnalyze()}
+                  title={tr(lang, 'นำเข้าเอกสาร Excel/PDF/Word', 'Import Files')}
+                  className={`flex w-full items-center rounded-l-full text-white/75 hover:bg-white/10 hover:text-white transition ${
+                    sidebarExpanded ? 'gap-3 py-2.5 pl-4 pr-4 text-xs' : 'justify-center py-3 pr-3 pl-3'
+                  }`}
+                >
+                  <FileUp className="h-[18px] w-[18px] shrink-0" />
+                  {sidebarExpanded && (
+                    <span className="truncate">{tr(lang, 'นำเข้าเอกสาร', 'Import')}</span>
+                  )}
+                </button>
+              </div>
+            )}
+          </nav>
         </div>
 
-        {/* Right: Circular Utility Icons + Language Pill + Profile Menu */}
-        <div className="flex items-center gap-2">
-          {/* Compact Search on non-overview tabs */}
-          {activeTab !== 'overview' && (
-            <div className="hidden md:flex items-center rounded-full border border-[#E5ECFA] bg-white px-3.5 py-1.5 w-56">
+        {/* Bottom Settings Button on Colored Sidebar */}
+        <div className="pl-3">
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(true)}
+            title={tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & DB')}
+            className={`flex w-full items-center rounded-l-full text-white/75 hover:bg-white/10 hover:text-white transition ${
+              sidebarExpanded ? 'gap-3 py-2.5 pl-4 pr-4 text-xs' : 'justify-center py-3 pr-3 pl-3'
+            }`}
+          >
+            <Settings className="h-[19px] w-[19px] shrink-0" />
+            {sidebarExpanded && (
+              <span className="truncate">{tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & DB')}</span>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* === RIGHT MAIN COLUMN (Top Header + Main Workspace) === */}
+      <div className="flex flex-1 min-w-0 flex-col bg-white overflow-hidden">
+        {isReadOnly && (
+          <div
+            style={{ backgroundColor: 'var(--theme-sidebar)' }}
+            className="flex shrink-0 items-center justify-center gap-2 px-4 py-1.5 text-[11.5px] font-semibold text-white"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>
+              {tr(
+                lang,
+                'โหมดดูอย่างเดียว (Read-Only Shared View) · ข้อมูลอัปเดตแบบเรียลไทม์อัตโนมัติ',
+                'Read-Only Shared View · Updates automatically in real time'
+              )}
+            </span>
+          </div>
+        )}
+
+        {/* === CLEAN WHITE TOP HEADER BAR === */}
+        <header className="relative z-30 flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-[#F2F0FA] px-6">
+          {/* Left: Project Selector Pill + Countdown & Health */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            {bundle ? (
+              <>
+                <div className="flex items-center gap-1.5 rounded-full border border-[#ECEAF6] bg-[#FAF9FF] px-2.5 py-1.5">
+                  <span
+                    style={{ backgroundColor: 'var(--theme-hero)' }}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                  >
+                    {bundle.project.code.slice(0, 2)}
+                  </span>
+                  <div className="relative min-w-0 max-w-[180px]">
+                    <select
+                      value={bundle.project.id}
+                      onChange={(e) => void handleSelectProject(e.target.value)}
+                      title={bundle.project.name}
+                      className="w-full appearance-none bg-transparent pr-5 text-xs font-semibold text-[#232240] focus:outline-none cursor-pointer truncate"
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateModal(true)}
+                    title={tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
+                    className="theme-btn-primary flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Project Countdown & Health Pill */}
+                <div className="hidden 2xl:flex items-center gap-2 rounded-full border border-[#ECEAF6] bg-white px-3 py-1.5 text-[11px] font-medium text-slate-600">
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarClock
+                      className={`h-3.5 w-3.5 ${
+                        daysToTarget !== null && daysToTarget < 0
+                          ? 'text-[#F8566D]'
+                          : daysToTarget !== null && daysToTarget <= 7
+                          ? 'text-[#FFA400]'
+                          : 'text-[#6FD3EA]'
+                      }`}
+                    />
+                    {daysToTarget !== null ? (
+                      daysToTarget >= 0 ? (
+                        <span>
+                          {tr(lang, `เหลือ ${daysToTarget} วัน`, `${daysToTarget}d left`)}
+                        </span>
+                      ) : (
+                        <span className="font-bold text-[#F8566D]">
+                          {tr(
+                            lang,
+                            `เลยเป้า ${Math.abs(daysToTarget)} วัน`,
+                            `Overdue ${Math.abs(daysToTarget)}d`
+                          )}
+                        </span>
+                      )
+                    ) : (
+                      <span className="text-slate-400">
+                        {tr(lang, 'ยังไม่ตั้งวันเป้าหมาย', 'No target date')}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-slate-200">|</span>
+                  <span className="inline-flex items-center gap-1">
+                    <HeartPulse
+                      className={`h-3.5 w-3.5 ${
+                        bundle.project.stats.healthScore >= 80
+                          ? 'text-emerald-500'
+                          : bundle.project.stats.healthScore >= 60
+                          ? 'text-[#FFA400]'
+                          : 'text-[#F8566D]'
+                      }`}
+                    />
+                    <strong className="text-[#232240]">{bundle.project.stats.healthScore}</strong>
+                    /100
+                  </span>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(true)}
+                className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold shadow-sm"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                {tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
+              </button>
+            )}
+          </div>
+
+          {/* Center: Compact Search + PM Focus Quick Pills */}
+          <div className="hidden lg:flex items-center gap-2">
+            <div className="flex items-center rounded-full border border-[#ECEAF6] bg-[#FAF9FF] px-3.5 py-1.5 w-52 focus-within:border-[var(--theme-sidebar)] focus-within:bg-white transition">
               <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
               <input
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
-                placeholder={tr(lang, 'ค้นหางาน, เอกสาร...', 'Search tasks, docs...')}
-                className="w-full bg-transparent pl-2 text-xs text-[#232B42] placeholder:text-slate-400 focus:outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && globalSearch.trim() && activeTab === 'overview') {
+                    setActiveTab('tasks');
+                  }
+                }}
+                placeholder={tr(lang, 'ค้นหางาน, Owner, เอกสาร...', 'Search tasks, docs...')}
+                className="w-full bg-transparent pl-2 text-xs text-[#232240] placeholder:text-slate-400 focus:outline-none"
               />
             </div>
-          )}
 
-          {/* TH / EN Pill */}
-          <div
-            title={tr(lang, 'เปลี่ยนภาษา (ไทย / English)', 'Switch Language (TH / EN)')}
-            className="hidden sm:inline-flex items-center rounded-full border border-[#E5ECFA] bg-white p-0.5 text-[11px] font-bold"
-          >
-            <Globe className="ml-1.5 mr-1 h-3.5 w-3.5 text-[#8C98B8]" />
-            <button
-              type="button"
-              onClick={() => void handleSaveSettings({ language: 'th' })}
-              className={`rounded-full px-2 py-0.5 transition ${
-                lang === 'th'
-                  ? 'bg-[#4F81FF] text-white'
-                  : 'text-slate-500 hover:text-[#4F81FF]'
-              }`}
-            >
-              TH
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSaveSettings({ language: 'en' })}
-              className={`rounded-full px-2 py-0.5 transition ${
-                lang === 'en'
-                  ? 'bg-[#4F81FF] text-white'
-                  : 'text-slate-500 hover:text-[#4F81FF]'
-              }`}
-            >
-              EN
-            </button>
-          </div>
-
-          {/* Share with Team Button + Stacked Team Avatars */}
-          {bundle && (
-            <div className="flex items-center gap-1.5">
-              {(bundle.project.teamMembers ?? []).length > 0 && (
+            {(
+              [
+                { id: 'all', label: tr(lang, 'ทั้งหมด', 'All'), count: undefined },
+                { id: 'due_soon', label: tr(lang, '7 วัน', '7d'), count: dueSoonCount },
+                { id: 'attention', label: tr(lang, 'เลยกำหนด/Hold', 'Hold'), count: attentionCount },
+              ] as Array<{ id: DashboardFocus; label: string; count?: number }>
+            ).map((item) => {
+              const active = activeTab === 'overview' && dashboardFocus === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  onClick={() => setShowShareModal(true)}
-                  title={tr(lang, 'สมาชิกทีมในโปรเจ็คนี้', 'Project Team Members')}
-                  className="hidden xl:flex items-center -space-x-2 mr-0.5"
+                  onClick={() => {
+                    setDashboardFocus(item.id);
+                    if (activeTab !== 'overview') setActiveTab('overview');
+                  }}
+                  style={active ? { backgroundColor: 'var(--theme-sidebar)' } : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? 'text-white shadow-xs'
+                      : 'border border-[#ECEAF6] bg-white text-slate-600 hover:border-[var(--theme-sidebar)]'
+                  }`}
                 >
-                  {(bundle.project.teamMembers ?? []).slice(0, 3).map((m) => (
+                  <span>{item.label}</span>
+                  {item.count !== undefined && item.count > 0 && (
                     <span
-                      key={m.id}
-                      style={{ backgroundColor: m.color || '#4F81FF' }}
-                      className="flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold text-white ring-2 ring-white shadow-xs"
+                      className={`rounded-full px-1.5 text-[10px] font-bold ${
+                        active
+                          ? 'bg-white/25 text-white'
+                          : item.id === 'attention'
+                          ? 'bg-rose-50 text-[#F8566D]'
+                          : 'bg-amber-50 text-amber-700'
+                      }`}
                     >
-                      {m.name.slice(0, 2).toUpperCase()}
-                    </span>
-                  ))}
-                  {(bundle.project.teamMembers ?? []).length > 3 && (
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EEF3FF] text-[10px] font-bold text-[#4F81FF] ring-2 ring-white">
-                      +{(bundle.project.teamMembers ?? []).length - 3}
+                      {item.count}
                     </span>
                   )}
                 </button>
-              )}
+              );
+            })}
+          </div>
+
+          {/* Right: Share + Theme Customizer + TH/EN + Bell + Settings + Avatar */}
+          <div className="flex items-center gap-2">
+            {/* Share with Team Button */}
+            {bundle && (
               <button
                 type="button"
                 onClick={() => setShowShareModal(true)}
-                title={tr(lang, 'แชร์โปรเจ็คกับทีม & ซิงก์เรียลไทม์', 'Share with Team & Live Sync')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#5B8BFF] to-[#4674F5] px-3.5 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(79,129,255,0.28)] hover:brightness-105 transition"
+                title={tr(lang, 'แชร์โปรเจ็คกับทีม & ซิงก์เรียลไทม์', 'Share with Team')}
+                className="theme-btn-accent inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-xs"
               >
                 <Share2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{tr(lang, 'แชร์กับทีม', 'Share')}</span>
+                <span className="hidden sm:inline">{tr(lang, 'แชร์', 'Share')}</span>
                 {onlineCount > 1 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/25 px-1.5 py-0.2 text-[10px] font-bold">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#34D399]" />
+                  <span className="rounded-full bg-white/25 px-1.5 text-[10px] font-bold">
                     {onlineCount}
                   </span>
                 )}
               </button>
-            </div>
-          )}
-
-          {/* Import Files Circle Icon */}
-          {bundle && (
-            <button
-              type="button"
-              onClick={() => openImportAnalyze()}
-              title={tr(lang, 'นำเข้าเอกสาร Excel/PDF/Word', 'Import Documents')}
-              className="panze-icon-btn h-9 w-9"
-            >
-              <FileUp className="h-4 w-4" />
-            </button>
-          )}
-
-          {/* Alerts Bell Circle Icon */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setShowAlertsPopover((v) => !v);
-                setShowProfileMenu(false);
-              }}
-              title={tr(lang, 'การแจ้งเตือนเดดไลน์และงานติดขัด', 'Alerts & Deadlines')}
-              className="panze-icon-btn relative h-9 w-9"
-            >
-              <Bell className="h-4 w-4" />
-              {alerts.length > 0 && (
-                <span
-                  className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-white ${
-                    criticalAlertCount > 0 ? 'bg-[#F43F5E]' : 'bg-amber-400'
-                  }`}
-                />
-              )}
-            </button>
-
-            {showAlertsPopover && (
-              <div className="absolute right-0 top-11 z-50 w-96 rounded-3xl border border-[#E5E9F0] bg-white p-4 shadow-2xl">
-                <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
-                  <span className="text-xs font-bold text-[#111C22]">
-                    {tr(
-                      lang,
-                      `การแจ้งเตือนเดดไลน์ & ความเสี่ยง (${alerts.length})`,
-                      `Alerts & Deadlines (${alerts.length})`
-                    )}
-                  </span>
-                  <button
-                    onClick={() => setShowAlertsPopover(false)}
-                    className="text-[11px] text-slate-400 hover:text-[#111C22]"
-                  >
-                    {tr(lang, 'ปิด', 'Close')}
-                  </button>
-                </div>
-
-                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                  {alerts.length === 0 ? (
-                    <div className="rounded-2xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-700">
-                      {tr(lang, 'ไม่พบงานเลยกำหนด หรืองานสถานะ Hold', 'No overdue or on-hold tasks')}
-                    </div>
-                  ) : (
-                    alerts.map((a) => (
-                      <button
-                        key={a.id}
-                        onClick={() => handleAlertClick(a)}
-                        className={`flex w-full items-start gap-2.5 rounded-2xl border p-2.5 text-left transition ${
-                          a.severity === 'critical'
-                            ? 'border-rose-200 bg-rose-50/70 hover:bg-rose-50'
-                            : 'border-amber-200 bg-amber-50/60 hover:bg-amber-50'
-                        }`}
-                      >
-                        <AlertTriangle
-                          className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            a.severity === 'critical' ? 'text-[#F43F5E]' : 'text-amber-500'
-                          }`}
-                        />
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-[#111C22]">{a.title}</div>
-                          <div className="mt-0.5 text-[11px] text-slate-600">{a.detail}</div>
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </div>
             )}
-          </div>
 
-          {/* Settings Circle Icon */}
-          <button
-            type="button"
-            onClick={() => setShowSettingsModal(true)}
-            title={tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & Database')}
-            className="panze-icon-btn h-9 w-9"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
-
-          {/* Project Profile Chip (Matches John Smith / Project manager) */}
-          {bundle && (
-            <div className="relative ml-1">
+            {/* 🎨 LIVE THEME COLOR CUSTOMIZER POPOVER */}
+            <div className="relative">
               <button
                 type="button"
                 onClick={() => {
-                  setShowProfileMenu((v) => !v);
+                  setShowThemePopover((v) => !v);
                   setShowAlertsPopover(false);
+                  setShowProfileMenu(false);
                 }}
-                className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 hover:bg-white transition"
-              >
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#5B8BFF] to-[#8B6CF6] text-xs font-bold text-white shadow-xs">
-                  {bundle.project.code.slice(0, 3)}
-                </div>
-                <div className="hidden xl:block text-left leading-tight">
-                  <div className="max-w-[130px] truncate text-xs font-bold text-[#232B42]">
-                    {bundle.project.name}
-                  </div>
-                  <div className="text-[10.5px] text-slate-400">
-                    {currentCat?.badge ?? 'Project'} · {bundle.project.code}
-                  </div>
-                </div>
-              </button>
-
-              {showProfileMenu && (
-                <div className="absolute right-0 top-12 z-50 w-64 rounded-3xl border border-[#E5E9F0] bg-white p-2.5 shadow-2xl text-xs">
-                  <div className="border-b border-slate-100 px-2.5 py-2 mb-1">
-                    <div className="font-bold text-[#111C22] truncate">{bundle.project.name}</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      {currentCat?.badge ?? bundle.project.category} · {tr(lang, 'เป้าหมาย', 'Target')}{' '}
-                      {bundle.project.targetGoLive || 'TBD'}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setShowProfileMenu(false);
-                      setShowEditModal(true);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F3F5F8] hover:text-[#111C22] transition"
-                  >
-                    <Edit2 className="h-3.5 w-3.5" />
-                    {tr(lang, 'แก้ไขข้อมูลโปรเจ็ค', 'Edit Project Details')}
-                  </button>
-                  <button
-                    onClick={() => void handleExportProjectExcel(bundle.project.id)}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-emerald-700 hover:bg-emerald-50 transition"
-                  >
-                    <FileSpreadsheet className="h-3.5 w-3.5" />
-                    {tr(lang, 'ส่งออกแผนงานเป็น Excel (.xlsx)', 'Export Tasks to Excel (.xlsx)')}
-                  </button>
-                  <button
-                    onClick={() => void handleExportProjectReport(bundle.project.id, 'pdf')}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F3F5F8] hover:text-[#111C22] transition"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    {tr(lang, 'ส่งออกรายงานสถานะ (PDF)', 'Export Status Report (PDF)')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowProfileMenu(false);
-                      setShowManagePhasesModal(true);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F3F5F8] hover:text-[#111C22] transition"
-                  >
-                    <Layers className="h-3.5 w-3.5" />
-                    {tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
-                  </button>
-                  <div className="my-1 border-t border-slate-100" />
-                  <button
-                    onClick={() => void handleDeleteProject(bundle.project.id)}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-rose-600 hover:bg-rose-50 transition"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {tr(lang, 'ลบโปรเจ็คนี้', 'Delete Project')}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </header>
-
-      {/* === BODY: COLLAPSIBLE SIDEBAR RAIL + MAIN WORKSPACE === */}
-      <div className="flex flex-1 min-h-0 overflow-hidden px-4 pb-4 gap-4">
-        {/* Left Collapsible Sidebar (Icon Rail ↔ Full Labeled Pill Nav) */}
-        <aside
-          className={`flex shrink-0 flex-col justify-between py-1 transition-all duration-200 ${
-            sidebarExpanded ? 'w-[212px]' : 'w-[58px] items-center'
-          }`}
-        >
-          <div className={`flex flex-col gap-2 ${sidebarExpanded ? 'w-full' : 'items-center'}`}>
-            {/* Expand / Collapse Toggle */}
-            <div className={`flex ${sidebarExpanded ? 'justify-between items-center px-1.5 mb-1' : 'justify-center mb-1'}`}>
-              {sidebarExpanded && (
-                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
-                  {tr(lang, 'เมนูหลัก', 'Navigation')}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={toggleSidebar}
-                title={
-                  sidebarExpanded
-                    ? tr(lang, 'ย่อแถบเมนู (ไอคอนอย่างเดียว)', 'Collapse sidebar')
-                    : tr(lang, 'กางแถบเมนู (แสดงชื่อเมนู)', 'Expand sidebar')
-                }
+                title={tr(lang, 'ปรับสีธีม (Theme Customizer)', 'Customize Theme Colors')}
                 className="panze-icon-btn h-9 w-9"
               >
-                {sidebarExpanded ? (
-                  <PanelLeftClose className="h-4 w-4" />
-                ) : (
-                  <PanelLeftOpen className="h-4 w-4" />
-                )}
+                <Palette className="h-4 w-4" />
+              </button>
+
+              {showThemePopover && (
+                <div className="absolute right-0 top-11 z-50 w-80 rounded-3xl border border-[#ECEAF6] bg-white p-4 shadow-2xl text-xs space-y-3.5">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div className="flex items-center gap-1.5 font-bold text-[#232240]">
+                      <Palette className="h-4 w-4" style={{ color: 'var(--theme-sidebar)' }} />
+                      {tr(lang, 'ปรับสีธีม (Theme Colors)', 'Theme Color Customizer')}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateTheme({ ...THEME_PRESETS[0] })}
+                      title={tr(lang, 'รีเซ็ตเป็นธีมต้นฉบับ', 'Reset to default')}
+                      className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 hover:bg-slate-200"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      {tr(lang, 'รีเซ็ต', 'Reset')}
+                    </button>
+                  </div>
+
+                  {/* 6 Curated Presets */}
+                  <div>
+                    <div className="mb-2 text-[11px] font-semibold text-slate-400">
+                      {tr(lang, 'ชุดสีสำเร็จรูป (คลิกเปลี่ยนทันที)', 'Theme Presets')}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {THEME_PRESETS.map((preset) => {
+                        const isSelected = theme.presetId === preset.presetId;
+                        return (
+                          <button
+                            key={preset.presetId}
+                            type="button"
+                            onClick={() => handleUpdateTheme({ ...preset })}
+                            className={`flex items-center gap-2 rounded-2xl border p-2 text-left transition ${
+                              isSelected
+                                ? 'border-[var(--theme-sidebar)] bg-[var(--theme-panel)] font-bold text-[#232240]'
+                                : 'border-slate-100 bg-white text-slate-600 hover:border-slate-300'
+                            }`}
+                          >
+                            <span className="flex shrink-0 -space-x-1">
+                              <span
+                                className="h-4 w-4 rounded-full ring-1 ring-white"
+                                style={{ backgroundColor: preset.sidebar }}
+                              />
+                              <span
+                                className="h-4 w-4 rounded-full ring-1 ring-white"
+                                style={{ backgroundColor: preset.hero }}
+                              />
+                              <span
+                                className="h-4 w-4 rounded-full ring-1 ring-white"
+                                style={{ backgroundColor: preset.accent }}
+                              />
+                            </span>
+                            <span className="truncate text-[11px]">
+                              {lang === 'en' ? preset.nameEn : preset.nameTh}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 4 Custom Color Pickers */}
+                  <div className="border-t border-slate-100 pt-3">
+                    <div className="mb-2 text-[11px] font-semibold text-slate-400">
+                      {tr(lang, 'กำหนดสีเอง (Custom Colors)', 'Custom Colors')}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {(
+                        [
+                          { key: 'sidebar', label: tr(lang, 'แถบเมนูหลัก', 'Sidebar') },
+                          { key: 'hero', label: tr(lang, 'แบนเนอร์ / ทอง', 'Hero Banner') },
+                          { key: 'accent', label: tr(lang, 'สีไฮไลต์ / ปุ่ม', 'Accent') },
+                          { key: 'cyan', label: tr(lang, 'สีกราฟ / แท่ง', 'Chart Accent') },
+                        ] as const
+                      ).map((item) => (
+                        <label
+                          key={item.key}
+                          className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-[#FAF9FF] px-2.5 py-1.5 hover:border-slate-300"
+                        >
+                          <span className="text-[11px] font-medium text-[#232240]">
+                            {item.label}
+                          </span>
+                          <input
+                            type="color"
+                            value={theme[item.key]}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              handleUpdateTheme({
+                                ...theme,
+                                presetId: 'custom',
+                                [item.key]: val,
+                                ...(item.key === 'hero' ? { heroTo: val } : {}),
+                              });
+                            }}
+                            className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* TH / EN Pill */}
+            <div
+              title={tr(lang, 'เปลี่ยนภาษา (ไทย / English)', 'Switch Language (TH / EN)')}
+              className="hidden sm:inline-flex items-center rounded-full border border-[#ECEAF6] bg-white p-0.5 text-[11px] font-bold"
+            >
+              <Globe className="ml-1.5 mr-1 h-3.5 w-3.5 text-slate-400" />
+              <button
+                type="button"
+                onClick={() => void handleSaveSettings({ language: 'th' })}
+                style={lang === 'th' ? { backgroundColor: 'var(--theme-sidebar)' } : undefined}
+                className={`rounded-full px-2 py-0.5 transition ${
+                  lang === 'th' ? 'text-white' : 'text-slate-500 hover:text-[#232240]'
+                }`}
+              >
+                TH
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveSettings({ language: 'en' })}
+                style={lang === 'en' ? { backgroundColor: 'var(--theme-sidebar)' } : undefined}
+                className={`rounded-full px-2 py-0.5 transition ${
+                  lang === 'en' ? 'text-white' : 'text-slate-500 hover:text-[#232240]'
+                }`}
+              >
+                EN
               </button>
             </div>
 
-            <nav className={`flex flex-col gap-2 ${sidebarExpanded ? 'w-full' : 'items-center'}`}>
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                if (sidebarExpanded) {
-                  return (
+            {/* Alerts Bell Circle Icon */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAlertsPopover((v) => !v);
+                  setShowProfileMenu(false);
+                  setShowThemePopover(false);
+                }}
+                title={tr(lang, 'การแจ้งเตือนเดดไลน์และงานติดขัด', 'Alerts & Deadlines')}
+                className="panze-icon-btn relative h-9 w-9"
+              >
+                <Bell className="h-4 w-4" />
+                {alerts.length > 0 && (
+                  <span
+                    className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-white ${
+                      criticalAlertCount > 0 ? 'bg-[#F8566D]' : 'bg-[#FFA400]'
+                    }`}
+                  />
+                )}
+              </button>
+
+              {showAlertsPopover && (
+                <div className="absolute right-0 top-11 z-50 w-96 rounded-3xl border border-[#ECEAF6] bg-white p-4 shadow-2xl">
+                  <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="text-xs font-bold text-[#232240]">
+                      {tr(
+                        lang,
+                        `การแจ้งเตือนเดดไลน์ & ความเสี่ยง (${alerts.length})`,
+                        `Alerts & Deadlines (${alerts.length})`
+                      )}
+                    </span>
                     <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveTab(item.id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium transition ${
-                        active
-                          ? 'border border-[#D5E1FF] bg-gradient-to-r from-[#EBF0FF] to-[#F3EEFF] font-semibold text-[#4674F5] shadow-[0_2px_10px_rgba(79,129,255,0.10)]'
-                          : 'border border-[#E9EEFA] bg-white text-[#5B6785] hover:border-[#4F81FF]/45 hover:text-[#4F81FF]'
-                      }`}
+                      onClick={() => setShowAlertsPopover(false)}
+                      className="text-[11px] text-slate-400 hover:text-[#232240]"
                     >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      {item.badge !== undefined && (
-                        <span
-                          className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
-                            active
-                              ? 'bg-[#4F81FF] text-white'
-                              : item.id === 'tasks'
-                              ? 'bg-[#FFF2EE] text-[#F97352]'
-                              : 'bg-[#EEF3FF] text-[#4F81FF]'
+                      {tr(lang, 'ปิด', 'Close')}
+                    </button>
+                  </div>
+
+                  <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                    {alerts.length === 0 ? (
+                      <div className="rounded-2xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-700">
+                        {tr(lang, 'ไม่พบงานเลยกำหนด หรืองานสถานะ Hold', 'No overdue or on-hold tasks')}
+                      </div>
+                    ) : (
+                      alerts.map((a) => (
+                        <button
+                          key={a.id}
+                          onClick={() => handleAlertClick(a)}
+                          className={`flex w-full items-start gap-2.5 rounded-2xl border p-2.5 text-left transition ${
+                            a.severity === 'critical'
+                              ? 'border-rose-200 bg-rose-50/70 hover:bg-rose-50'
+                              : 'border-amber-200 bg-amber-50/60 hover:bg-amber-50'
                           }`}
                         >
-                          {item.badge > 99 ? '99+' : item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                }
-
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    title={item.label}
-                    className={`group relative flex h-11 w-11 items-center justify-center rounded-full transition ${
-                      active
-                        ? 'bg-gradient-to-br from-[#5B8BFF] to-[#4674F5] text-white shadow-[0_6px_16px_rgba(79,129,255,0.32)]'
-                        : 'border border-[#E5ECFA] bg-white text-[#5B6785] shadow-[0_2px_6px_rgba(79,129,255,0.05)] hover:border-[#4F81FF] hover:text-[#4F81FF]'
-                    }`}
-                  >
-                    <Icon className="h-[18px] w-[18px]" />
-                    {item.badge !== undefined && (
-                      <span
-                        className={`absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold text-white ring-2 ring-[#F4F6FD] ${
-                          item.id === 'tasks' ? 'bg-[#FF8A5B]' : 'bg-[#8B6CF6]'
-                        }`}
-                      >
-                        {item.badge > 99 ? '99+' : item.badge}
-                      </span>
+                          <AlertTriangle
+                            className={`mt-0.5 h-4 w-4 shrink-0 ${
+                              a.severity === 'critical' ? 'text-[#F8566D]' : 'text-[#FFA400]'
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#232240]">{a.title}</div>
+                            <div className="mt-0.5 text-[11px] text-slate-600">{a.detail}</div>
+                          </div>
+                        </button>
+                      ))
                     )}
-                  </button>
-                );
-              })}
-
-              {bundle && (
-                <>
-                  <div className={`my-1 h-px bg-[#E2E7EE] ${sidebarExpanded ? 'w-full' : 'w-7'}`} />
-                  {sidebarExpanded ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setShowManagePhasesModal(true)}
-                        className="flex w-full items-center gap-2.5 rounded-2xl border border-[#E7EBF1] bg-white px-3.5 py-2.5 text-xs font-medium text-[#4B5563] hover:border-[#111C22] hover:text-[#111C22] transition"
-                      >
-                        <Layers className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openImportAnalyze()}
-                        className="flex w-full items-center gap-2.5 rounded-2xl border border-[#E7EBF1] bg-white px-3.5 py-2.5 text-xs font-medium text-[#4B5563] hover:border-[#111C22] hover:text-[#111C22] transition"
-                      >
-                        <FileUp className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{tr(lang, 'นำเข้าเอกสาร', 'Import Files')}</span>
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setShowManagePhasesModal(true)}
-                        title={tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
-                        className="panze-icon-btn h-11 w-11"
-                      >
-                        <Layers className="h-[18px] w-[18px]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openImportAnalyze()}
-                        title={tr(lang, 'นำเข้าเอกสาร Excel / PDF / Word', 'Import Files')}
-                        className="panze-icon-btn h-11 w-11"
-                      >
-                        <FileUp className="h-[18px] w-[18px]" />
-                      </button>
-                    </>
-                  )}
-                </>
+                  </div>
+                </div>
               )}
-            </nav>
-          </div>
+            </div>
 
-          {sidebarExpanded ? (
-            <button
-              type="button"
-              onClick={() => setShowSettingsModal(true)}
-              className="flex w-full items-center gap-2.5 rounded-2xl border border-[#E7EBF1] bg-white px-3.5 py-2.5 text-xs font-medium text-[#4B5563] hover:border-[#111C22] hover:text-[#111C22] transition"
-            >
-              <Settings className="h-4 w-4 shrink-0" />
-              <span className="truncate">{tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & DB')}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowSettingsModal(true)}
-              title={tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & DB')}
-              className="panze-icon-btn h-11 w-11"
-            >
-              <Settings className="h-[18px] w-[18px]" />
-            </button>
-          )}
-        </aside>
+            {/* Project Avatar & Dropdown Menu */}
+            {bundle && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu((v) => !v);
+                    setShowAlertsPopover(false);
+                    setShowThemePopover(false);
+                  }}
+                  style={{ backgroundColor: 'var(--theme-sidebar)' }}
+                  className="flex h-9 w-9 items-center justify-center rounded-2xl text-xs font-bold text-white shadow-sm hover:brightness-110 transition"
+                  title={bundle.project.name}
+                >
+                  {bundle.project.code.slice(0, 3)}
+                </button>
+
+                {showProfileMenu && (
+                  <div className="absolute right-0 top-12 z-50 w-64 rounded-3xl border border-[#ECEAF6] bg-white p-2.5 shadow-2xl text-xs">
+                    <div className="border-b border-slate-100 px-2.5 py-2 mb-1">
+                      <div className="font-bold text-[#232240] truncate">{bundle.project.name}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {currentCat?.badge ?? bundle.project.category} ·{' '}
+                        {tr(lang, 'เป้าหมาย', 'Target')} {bundle.project.targetGoLive || 'TBD'}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowEditModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" />
+                      {tr(lang, 'แก้ไขข้อมูลโปรเจ็ค', 'Edit Project Details')}
+                    </button>
+                    <button
+                      onClick={() => void handleExportProjectExcel(bundle.project.id)}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-emerald-700 hover:bg-emerald-50 transition"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      {tr(lang, 'ส่งออกแผนงานเป็น Excel (.xlsx)', 'Export Tasks to Excel (.xlsx)')}
+                    </button>
+                    <button
+                      onClick={() => void handleExportProjectReport(bundle.project.id, 'pdf')}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {tr(lang, 'ส่งออกรายงานสถานะ (PDF)', 'Export Status Report (PDF)')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowManagePhasesModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      {tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
+                    </button>
+                    <div className="my-1 border-t border-slate-100" />
+                    <button
+                      onClick={() => void handleDeleteProject(bundle.project.id)}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-rose-600 hover:bg-rose-50 transition"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {tr(lang, 'ลบโปรเจ็คนี้', 'Delete Project')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </header>
 
         {/* Main Scrollable Workspace */}
-        <main className="flex-1 min-w-0 min-h-0 overflow-y-auto pr-2">
+        <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-6 py-5">
           {globalToast && (
             <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700">
               {globalToast}
@@ -1249,6 +1307,9 @@ export function App() {
                   }}
                   onOpenImportAnalyze={() => openImportAnalyze()}
                   onOpenManagePhases={() => setShowManagePhasesModal(true)}
+                  onOpenShareModal={() => setShowShareModal(true)}
+                  onlineCount={onlineCount}
+                  onExportExcel={() => handleExportProjectExcel(bundle.project.id)}
                   onExportPdf={() => handleExportProjectReport(bundle.project.id, 'pdf')}
                 />
               )}

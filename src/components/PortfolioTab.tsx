@@ -66,7 +66,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
         </div>
         <button
           onClick={onCreateNew}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#4F81FF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B6DF0] transition"
+          className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
         >
           <FolderPlus className="h-4 w-4" />
           {tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
@@ -214,7 +214,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
 
                 <button
                   onClick={() => void onSelectProject(p.id)}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#4F81FF] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#3B6DF0] transition"
+                  className="theme-btn-primary inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold"
                 >
                   {tr(lang, 'เปิดจัดการโปรเจ็ค', 'Open Project')}
                   <ArrowRight className="h-3.5 w-3.5" />

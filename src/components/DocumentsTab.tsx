@@ -211,7 +211,7 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
           <div className="relative flex gap-2">
             <button
               onClick={() => onOpenImportAnalyze()}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#4F81FF] px-3 py-2 text-xs font-semibold text-white hover:bg-[#3B6DF0] transition"
+              className="theme-btn-primary flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold"
             >
               <FileUp className="h-3.5 w-3.5" />
               {tr(lang, 'นำเข้า & วิเคราะห์', 'Import & Plan')}

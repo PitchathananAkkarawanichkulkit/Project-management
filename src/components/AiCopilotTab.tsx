@@ -444,7 +444,7 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
         <button
           type="submit"
           disabled={loading || !prompt.trim()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#4F81FF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B6DF0] disabled:opacity-40 transition"
+          className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-40"
         >
           <Send className="h-3.5 w-3.5" />
           {tr(lang, 'ส่งคำถาม', 'Send')}

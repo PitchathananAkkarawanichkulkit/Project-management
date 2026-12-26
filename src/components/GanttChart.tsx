@@ -215,7 +215,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                 onClick={() => setZoom(z.id)}
                 className={`rounded-lg px-2.5 py-1 font-semibold transition ${
                   zoom === z.id
-                    ? 'bg-[#4F81FF] text-white shadow-xs'
+                    ? 'theme-btn-primary shadow-xs'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >

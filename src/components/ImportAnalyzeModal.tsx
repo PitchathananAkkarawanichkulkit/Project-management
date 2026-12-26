@@ -514,7 +514,7 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                   analyzing || (importedFiles.length === 0 && selectedExistingIds.length === 0)
                 }
                 onClick={() => void runAnalysis()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#4F81FF] px-5 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(79,129,255,0.28)] hover:bg-[#3B6DF0] disabled:opacity-40 transition"
+                className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold shadow-sm disabled:opacity-40"
               >
                 {analyzing ? (
                   <>
