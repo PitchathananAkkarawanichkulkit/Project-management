@@ -22,6 +22,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  WebhookPlatform,
 } from '../shared/types';
 
 export interface VoxPilotBridge {
@@ -98,6 +99,14 @@ export interface VoxPilotBridge {
     getInfo: () => Promise<ShareInfo>;
     subscribeEvents?: (onEvent: (event: LiveSyncEvent) => void) => () => void;
   };
+  integrations: {
+    sendWebhook: (payload: {
+      webhookUrl: string;
+      platform: WebhookPlatform;
+      title: string;
+      text: string;
+    }) => Promise<{ ok: boolean; status?: number; error?: string }>;
+  };
 }
 
 const api: VoxPilotBridge = {
@@ -153,6 +162,9 @@ const api: VoxPilotBridge = {
   },
   share: {
     getInfo: () => ipcRenderer.invoke('share:getInfo'),
+  },
+  integrations: {
+    sendWebhook: (payload) => ipcRenderer.invoke('integrations:sendWebhook', payload),
   },
 };
 

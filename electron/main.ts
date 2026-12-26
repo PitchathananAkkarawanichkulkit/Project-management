@@ -12,6 +12,7 @@ import {
 } from './importer';
 import { buildProjectExcelBuffer } from './exporter';
 import { getPhaseLabel, getPhaseShortLabel } from '../shared/templates';
+import { formatWebhookPayload } from '../shared/integrations';
 import type {
   AiRequestInput,
   ApplyDocumentPlanInput,
@@ -23,6 +24,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  WebhookPlatform,
 } from '../shared/types';
 
 let mainWindow: BrowserWindow | null = null;
@@ -277,6 +279,39 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('templates:delete', (_e, templateId: string) =>
     requireDb().deleteTemplate(templateId)
+  );
+
+  ipcMain.handle(
+    'integrations:sendWebhook',
+    async (
+      _e,
+      payload: {
+        webhookUrl: string;
+        platform: WebhookPlatform;
+        title: string;
+        text: string;
+      }
+    ) => {
+      const url = (payload.webhookUrl || '').trim();
+      if (!/^https?:\/\//i.test(url)) {
+        return { ok: false, error: 'Webhook URL ต้องขึ้นต้นด้วย https:// หรือ http://' };
+      }
+      try {
+        const body = formatWebhookPayload(payload.platform, payload.title, payload.text);
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          return { ok: false, status: res.status, error: errText || `HTTP ${res.status}` };
+        }
+        return { ok: true, status: res.status };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
   );
 
   ipcMain.handle('docs:create', (_e, input: CreateDocInput) =>

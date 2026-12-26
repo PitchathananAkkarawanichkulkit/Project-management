@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  BellRing,
   BookmarkPlus,
   Bot,
   Briefcase,
   CalendarClock,
+  CalendarPlus,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -43,6 +45,7 @@ import {
   type AppThemeConfig,
 } from './theme';
 import { daysUntilDate } from '@shared/advisor';
+import { buildTaskNotificationText } from '@shared/integrations';
 import {
   createCustomPhaseDefinition,
   getAllPhases,
@@ -71,11 +74,13 @@ import type {
   ProjectPhase,
   ProjectTemplate,
   ProjectWithStats,
+  Task,
   TaskStatus,
   TeamMember,
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  WebhookPlatform,
 } from '@shared/types';
 import { OverviewTab, type DashboardFocus } from './components/OverviewTab';
 import { TasksTab } from './components/TasksTab';
@@ -103,6 +108,10 @@ import {
   ShortcutsHelpModal,
   WorkflowRulesModal,
 } from './components/WorkflowModals';
+import {
+  downloadProjectIcsFile,
+  IntegrationsModal,
+} from './components/IntegrationsModal';
 
 type ActiveTab =
   | 'overview'
@@ -201,6 +210,7 @@ export function App() {
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showIntegrationsModal, setShowIntegrationsModal] = useState(false);
   const [allTasks, setAllTasks] = useState<CrossProjectTask[]>([]);
   const [savedTemplates, setSavedTemplates] = useState<ProjectTemplate[]>([]);
   const [myName, setMyName] = useState<string>(() => {
@@ -583,6 +593,54 @@ export function App() {
     await window.voxpilot.templates.delete(templateId);
     await refreshCurrent();
     flashToast(tr(lang, 'ลบแม่แบบโปรเจ็คแล้ว', 'Template deleted'));
+  };
+
+  const handleSaveWebhook = async (webhookUrl: string, webhookPlatform: WebhookPlatform) => {
+    if (!bundle || guardReadOnly()) return;
+    await handleUpdateProject({
+      id: bundle.project.id,
+      webhookUrl,
+      webhookPlatform,
+    });
+  };
+
+  const handleExportProjectIcs = () => {
+    if (!bundle) return;
+    const count = downloadProjectIcsFile(bundle);
+    flashToast(
+      tr(
+        lang,
+        `ส่งออกปฏิทิน .ics สำเร็จ (${count} รายการ) — นำเข้า Google Calendar / Outlook ได้ทันที`,
+        `Exported .ics calendar (${count} events)`
+      )
+    );
+  };
+
+  const handleNotifyTaskWebhook = async (task: Task) => {
+    if (!bundle) return;
+    const url = (bundle.project.webhookUrl ?? '').trim();
+    if (!url) {
+      setShowIntegrationsModal(true);
+      flashToast(
+        tr(
+          lang,
+          'กรุณาตั้งค่า Webhook URL ของแชททีมก่อนส่งแจ้งเตือนครับ',
+          'Configure a team chat Webhook URL first'
+        )
+      );
+      return;
+    }
+    const res = await window.voxpilot.integrations.sendWebhook({
+      webhookUrl: url,
+      platform: bundle.project.webhookPlatform ?? 'teams',
+      title: `[${bundle.project.code}] ${task.title}`,
+      text: buildTaskNotificationText(bundle.project.name, bundle.project.code, task),
+    });
+    if (res.ok) {
+      flashToast(tr(lang, 'ส่งแจ้งเตือนงานนี้เข้าแชททีมเรียบร้อยแล้ว!', 'Task alert sent to team chat!'));
+    } else {
+      flashToast(res.error || tr(lang, 'ส่งแจ้งเตือนไม่สำเร็จ', 'Failed to send notification'));
+    }
   };
 
   const handleOpenProjectTask = async (projectId: string, taskId: string) => {
@@ -1379,6 +1437,26 @@ export function App() {
                       {tr(lang, 'ส่งออกแผนงานเป็น Excel (.xlsx)', 'Export Tasks to Excel (.xlsx)')}
                     </button>
                     <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        handleExportProjectIcs();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-sky-700 hover:bg-sky-50 transition"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                      {tr(lang, 'ส่งออกปฏิทิน (.ics — Google / Outlook)', 'Export Calendar (.ics)')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowIntegrationsModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[var(--theme-sidebar)] hover:bg-[#F5F3FF] transition"
+                    >
+                      <BellRing className="h-3.5 w-3.5" />
+                      {tr(lang, 'แจ้งเตือนแชททีม (Webhook)', 'Team Chat Webhook')}
+                    </button>
+                    <button
                       onClick={() => void handleExportProjectReport(bundle.project.id, 'pdf')}
                       className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
                     >
@@ -1601,6 +1679,9 @@ export function App() {
                   onOpenManagePhases={() => setShowManagePhasesModal(true)}
                   onOpenManageCustomFields={() => setShowCustomFieldsModal(true)}
                   onOpenManageRules={() => setShowRulesModal(true)}
+                  onOpenIntegrations={() => setShowIntegrationsModal(true)}
+                  onNotifyTaskWebhook={handleNotifyTaskWebhook}
+                  onExportIcs={handleExportProjectIcs}
                   onOpenImportAnalyze={() => openImportAnalyze()}
                   onExportExcel={() => handleExportProjectExcel(bundle.project.id)}
                 />
@@ -1794,6 +1875,24 @@ export function App() {
 
       {showShortcutsModal && (
         <ShortcutsHelpModal lang={lang} onClose={() => setShowShortcutsModal(false)} />
+      )}
+
+      {showIntegrationsModal && bundle && (
+        <IntegrationsModal
+          lang={lang}
+          bundle={bundle}
+          onClose={() => setShowIntegrationsModal(false)}
+          onSaveWebhook={handleSaveWebhook}
+          onExportedIcs={(count) =>
+            flashToast(
+              tr(
+                lang,
+                `ดาวน์โหลดปฏิทิน .ics สำเร็จ (${count} รายการ)`,
+                `Downloaded .ics calendar (${count} events)`
+              )
+            )
+          }
+        />
       )}
     </div>
   );

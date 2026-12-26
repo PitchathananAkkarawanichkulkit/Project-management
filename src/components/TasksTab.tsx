@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  BellRing,
   Calendar,
   CalendarDays,
+  CalendarPlus,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -12,7 +14,9 @@ import {
   Clock,
   Copy,
   Diamond,
+  Download,
   Edit2,
+  ExternalLink,
   FileSpreadsheet,
   FileUp,
   Filter,
@@ -27,29 +31,38 @@ import {
   ListTree,
   Lock,
   MessageSquare,
+  Paperclip,
   PauseCircle,
+  Play,
   Plus,
+  RotateCcw,
   Save,
   Send,
+  ShieldCheck,
   SlidersHorizontal,
   Square,
   Table2,
+  Timer,
   Trash2,
+  Upload,
   UserCheck,
   Users,
   X,
   Zap,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
+import { formatMinutesAsDuration } from '@shared/integrations';
 import { priorityLabel, statusLabel, tr } from '@shared/i18n';
 import type {
   AppLanguage,
+  ApprovalStatus,
   CreateTaskInput,
   CustomFieldDefinition,
   PhaseDefinition,
   ProjectPhase,
   SubTask,
   Task,
+  TaskAttachment,
   TaskComment,
   TaskPriority,
   TaskStatus,
@@ -118,8 +131,45 @@ interface TasksTabProps {
   onOpenManagePhases: () => void;
   onOpenManageCustomFields?: () => void;
   onOpenManageRules?: () => void;
+  onOpenIntegrations?: () => void;
+  onNotifyTaskWebhook?: (task: Task) => Promise<void>;
+  onExportIcs?: () => void;
   onOpenImportAnalyze: () => void;
   onExportExcel?: () => Promise<void> | void;
+}
+
+const APPROVAL_BADGE: Record<
+  Exclude<ApprovalStatus, 'none'>,
+  { labelTh: string; labelEn: string; cls: string }
+> = {
+  pending: {
+    labelTh: 'รออนุมัติ',
+    labelEn: 'Pending Approval',
+    cls: 'border-amber-300 bg-amber-50 text-amber-700',
+  },
+  approved: {
+    labelTh: 'อนุมัติแล้ว ✓',
+    labelEn: 'Approved ✓',
+    cls: 'border-emerald-300 bg-emerald-50 text-emerald-700',
+  },
+  changes_requested: {
+    labelTh: 'ขอแก้ไข',
+    labelEn: 'Changes Requested',
+    cls: 'border-orange-300 bg-orange-50 text-orange-700',
+  },
+  rejected: {
+    labelTh: 'ไม่อนุมัติ',
+    labelEn: 'Rejected',
+    cls: 'border-rose-300 bg-rose-50 text-rose-700',
+  },
+};
+
+function formatElapsedClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 const PRIORITY_BADGE: Record<TaskPriority, string> = {
@@ -150,6 +200,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   onOpenManagePhases,
   onOpenManageCustomFields,
   onOpenManageRules,
+  onOpenIntegrations,
+  onNotifyTaskWebhook,
+  onExportIcs,
   onOpenImportAnalyze,
   onExportExcel,
 }) => {
@@ -206,6 +259,13 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   const [commentAuthor, setCommentAuthor] = useState(myName || '');
   const [postingComment, setPostingComment] = useState(false);
 
+  // Approval Note, Attachments Draft & Live Timer Tick inside Detail Drawer
+  const [approvalNoteDraft, setApprovalNoteDraft] = useState('');
+  const [attachLinkName, setAttachLinkName] = useState('');
+  const [attachLinkUrl, setAttachLinkUrl] = useState('');
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const [timerNowMs, setTimerNowMs] = useState<number>(() => Date.now());
+
   const [editForm, setEditForm] = useState({
     title: '',
     description: '',
@@ -219,6 +279,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     isMilestone: false,
     dependsOn: [] as string[],
     customFields: {} as Record<string, string>,
+    estimatedHours: 0,
     subtasks: [] as SubTask[],
     tags: '',
   });
@@ -253,6 +314,10 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     setEditModalSubDraft({ title: '', owner: '' });
     setCommentText('');
     setCommentAuthor((prev) => prev || myName || '');
+    setApprovalNoteDraft(task.approvalNote || '');
+    setAttachLinkName('');
+    setAttachLinkUrl('');
+    setAttachError(null);
     setDrawerFeedTab('comments');
     setEditForm({
       title: task.title,
@@ -267,16 +332,140 @@ export const TasksTab: React.FC<TasksTabProps> = ({
       isMilestone: Boolean(task.isMilestone),
       dependsOn: [...(task.dependsOn ?? [])],
       customFields: { ...(task.customFields ?? {}) },
+      estimatedHours: Number(task.estimatedHours ?? 0),
       subtasks: (task.subtasks ?? []).map((st) => ({ ...st })),
       tags: task.tags.join(', '),
     });
   };
 
-  // Keep live editingTask synchronized with latest tasks array (e.g. comments/activities)
+  // Keep live editingTask synchronized with latest tasks array (e.g. comments/activities/timer/attachments)
   const liveEditingTask = useMemo(
     () => (editingTask ? tasks.find((t) => t.id === editingTask.id) ?? editingTask : null),
     [editingTask, tasks]
   );
+
+  // Live 1-second timer tick when the active drawer task has a running timer
+  useEffect(() => {
+    if (!liveEditingTask?.timerStartedAt) return;
+    setTimerNowMs(Date.now());
+    const id = window.setInterval(() => setTimerNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [liveEditingTask?.timerStartedAt]);
+
+  const handleToggleTimer = async (task: Task) => {
+    const actor = myName || 'Team';
+    if (task.timerStartedAt) {
+      const startedMs = new Date(task.timerStartedAt).getTime();
+      const elapsedMins = Number.isNaN(startedMs)
+        ? 1
+        : Math.max(1, Math.round((Date.now() - startedMs) / 60000));
+      await onUpdateTask({
+        id: task.id,
+        loggedMinutes: (task.loggedMinutes ?? 0) + elapsedMins,
+        timerStartedAt: '',
+        actor,
+      });
+    } else {
+      await onUpdateTask({
+        id: task.id,
+        timerStartedAt: new Date().toISOString(),
+        actor,
+      });
+    }
+  };
+
+  const handleLogQuickMinutes = async (task: Task, deltaMinutes: number) => {
+    const nextMins = Math.max(0, (task.loggedMinutes ?? 0) + deltaMinutes);
+    await onUpdateTask({
+      id: task.id,
+      loggedMinutes: nextMins,
+      actor: myName || 'Team',
+    });
+  };
+
+  const handleSetApprovalDecision = async (task: Task, nextApproval: ApprovalStatus) => {
+    const actor = myName || 'Team';
+    await onUpdateTask({
+      id: task.id,
+      approvalStatus: nextApproval,
+      approvalBy: nextApproval === 'none' ? '' : actor,
+      approvalAt: nextApproval === 'none' ? '' : new Date().toISOString(),
+      approvalNote: nextApproval === 'none' ? '' : approvalNoteDraft.trim(),
+      actor,
+    });
+  };
+
+  const handleAddAttachmentLink = async () => {
+    if (!liveEditingTask) return;
+    const rawUrl = attachLinkUrl.trim();
+    if (!rawUrl) return;
+    const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const name = attachLinkName.trim() || normalizedUrl.replace(/^https?:\/\//i, '').slice(0, 48);
+    const nextAtt: TaskAttachment = {
+      id: `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      kind: 'link',
+      url: normalizedUrl,
+      addedBy: myName || 'Team',
+      createdAt: new Date().toISOString(),
+    };
+    setAttachLinkName('');
+    setAttachLinkUrl('');
+    setAttachError(null);
+    await onUpdateTask({
+      id: liveEditingTask.id,
+      attachments: [...(liveEditingTask.attachments ?? []), nextAtt],
+      actor: myName || 'Team',
+    });
+  };
+
+  const handleUploadAttachmentFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !liveEditingTask) return;
+    const maxBytes = 1.5 * 1024 * 1024; // 1.5 MB safe cap for SQLite/localStorage
+    if (file.size > maxBytes) {
+      setAttachError(
+        tr(
+          lang,
+          'ไฟล์ขนาดใหญ่เกิน 1.5 MB — แนะนำอัปโหลดขึ้น Google Drive/OneDrive แล้วแนบเป็นลิงก์แทนครับ',
+          'File exceeds 1.5 MB — please upload to Google Drive/OneDrive and attach as a link instead.'
+        )
+      );
+      return;
+    }
+    setAttachError(null);
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+    const nextAtt: TaskAttachment = {
+      id: `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      name: file.name,
+      kind: 'file',
+      url: dataUrl,
+      mimeType: file.type || 'application/octet-stream',
+      sizeBytes: file.size,
+      addedBy: myName || 'Team',
+      createdAt: new Date().toISOString(),
+    };
+    await onUpdateTask({
+      id: liveEditingTask.id,
+      attachments: [...(liveEditingTask.attachments ?? []), nextAtt],
+      actor: myName || 'Team',
+    });
+  };
+
+  const handleRemoveAttachment = async (attId: string) => {
+    if (!liveEditingTask) return;
+    await onUpdateTask({
+      id: liveEditingTask.id,
+      attachments: (liveEditingTask.attachments ?? []).filter((a) => a.id !== attId),
+      actor: myName || 'Team',
+    });
+  };
 
   const handlePostComment = async () => {
     if (!liveEditingTask || !commentText.trim() || postingComment) return;
@@ -321,6 +510,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
       isMilestone: editForm.isMilestone,
       dependsOn: editForm.dependsOn,
       customFields: editForm.customFields,
+      estimatedHours: Math.max(0, Number(editForm.estimatedHours) || 0),
       subtasks: editForm.subtasks
         .filter((st) => st.title.trim())
         .map((st) => ({ ...st, title: st.title.trim(), owner: st.owner.trim() })),
@@ -582,6 +772,15 @@ export const TasksTab: React.FC<TasksTabProps> = ({
       .map((depId) => tasks.find((t) => t.id === depId))
       .filter((dep): dep is Task => Boolean(dep && dep.status !== 'done'));
     const commentCount = task.comments?.length ?? 0;
+    const attachmentCount = task.attachments?.length ?? 0;
+    const approvalMeta =
+      task.approvalStatus && task.approvalStatus !== 'none'
+        ? APPROVAL_BADGE[task.approvalStatus]
+        : null;
+    const hasTimeInfo =
+      (task.loggedMinutes ?? 0) > 0 ||
+      (task.estimatedHours ?? 0) > 0 ||
+      Boolean(task.timerStartedAt);
 
     return (
       <div
@@ -626,6 +825,14 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               <span className="inline-flex items-center gap-0.5 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
                 <Diamond className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
                 Milestone
+              </span>
+            )}
+            {approvalMeta && (
+              <span
+                className={`inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${approvalMeta.cls}`}
+              >
+                <ShieldCheck className="h-2.5 w-2.5" />
+                {lang === 'en' ? approvalMeta.labelEn : approvalMeta.labelTh}
               </span>
             )}
             {unresolvedDeps.length > 0 && (
@@ -750,6 +957,31 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             >
               <MessageSquare className="h-2.5 w-2.5" />
               {commentCount}
+            </button>
+          )}
+          {attachmentCount > 0 && (
+            <button
+              type="button"
+              onClick={() => openEditModal(task)}
+              className="inline-flex items-center gap-0.5 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 hover:bg-indigo-100"
+            >
+              <Paperclip className="h-2.5 w-2.5" />
+              {attachmentCount}
+            </button>
+          )}
+          {hasTimeInfo && (
+            <button
+              type="button"
+              onClick={() => openEditModal(task)}
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                task.timerStartedAt
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              <Timer className={`h-2.5 w-2.5 ${task.timerStartedAt ? 'animate-pulse text-emerald-500' : ''}`} />
+              {formatMinutesAsDuration(task.loggedMinutes ?? 0)}
+              {(task.estimatedHours ?? 0) > 0 ? ` / ${task.estimatedHours}h` : ''}
             </button>
           )}
         </div>
@@ -1020,6 +1252,28 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onExportIcs && (
+              <button
+                type="button"
+                onClick={onExportIcs}
+                title={tr(lang, 'ส่งออกปฏิทิน .ics (Google Calendar / Outlook)', 'Export Calendar .ics')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-600 hover:text-white transition"
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                .ics
+              </button>
+            )}
+            {onOpenIntegrations && (
+              <button
+                type="button"
+                onClick={onOpenIntegrations}
+                title={tr(lang, 'แจ้งเตือนเข้ากลุ่มแชททีม (Teams / Slack / LINE)', 'Team Chat Webhook & Integrations')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E2F5] bg-[#FAF9FF] px-3 py-2 text-xs font-semibold text-[var(--theme-sidebar)] hover:bg-[var(--theme-panel)] transition"
+              >
+                <BellRing className="h-3.5 w-3.5" />
+                {tr(lang, 'แจ้งแชททีม', 'Notify Chat')}
+              </button>
+            )}
             {onExportExcel && (
               <button
                 type="button"
@@ -1825,7 +2079,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     });
                   }}
                   title={tr(lang, 'ตั้งเป็นจุดหมายสำคัญ (Milestone)', 'Toggle Milestone')}
-                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition ${
                     editForm.isMilestone
                       ? 'border-amber-400 bg-amber-50 text-amber-700'
                       : 'border-[#E2DFEE] bg-white text-slate-500 hover:border-amber-400 hover:text-amber-700'
@@ -1838,9 +2092,41 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   />
                   Milestone
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!liveEditingTask) return;
+                    const isCurrentlyApproval =
+                      liveEditingTask.approvalStatus && liveEditingTask.approvalStatus !== 'none';
+                    void handleSetApprovalDecision(
+                      liveEditingTask,
+                      isCurrentlyApproval ? 'none' : 'pending'
+                    );
+                  }}
+                  title={tr(lang, 'เปิด/ปิดโหมดขออนุมัติงาน (Approval)', 'Toggle Approval Task')}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    liveEditingTask?.approvalStatus && liveEditingTask.approvalStatus !== 'none'
+                      ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
+                      : 'border-[#E2DFEE] bg-white text-slate-500 hover:border-indigo-400 hover:text-indigo-700'
+                  }`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {tr(lang, 'ขออนุมัติ', 'Approval')}
+                </button>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5">
+                {onNotifyTaskWebhook && liveEditingTask && (
+                  <button
+                    type="button"
+                    onClick={() => void onNotifyTaskWebhook(liveEditingTask)}
+                    title={tr(lang, 'ส่งแจ้งเตือนงานนี้เข้าแชททีม', 'Send task alert to team chat')}
+                    className="rounded-xl p-2 text-slate-400 hover:bg-[#F5F4FB] hover:text-[var(--theme-sidebar)] transition"
+                  >
+                    <BellRing className="h-4 w-4" />
+                  </button>
+                )}
                 {onDuplicateTask && (
                   <button
                     type="button"
@@ -1896,6 +2182,83 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   }`}
                 />
               </div>
+
+              {/* Approval Decision Workflow Card */}
+              {liveEditingTask &&
+                liveEditingTask.approvalStatus &&
+                liveEditingTask.approvalStatus !== 'none' && (
+                  <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                        <ShieldCheck className="h-4 w-4 text-indigo-600" />
+                        {tr(lang, 'ขั้นตอนการอนุมัติงาน (Approval)', 'Approval Decision')}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold ${
+                          APPROVAL_BADGE[liveEditingTask.approvalStatus].cls
+                        }`}
+                      >
+                        {lang === 'en'
+                          ? APPROVAL_BADGE[liveEditingTask.approvalStatus].labelEn
+                          : APPROVAL_BADGE[liveEditingTask.approvalStatus].labelTh}
+                      </span>
+                    </div>
+
+                    {liveEditingTask.approvalBy && (
+                      <div className="text-[11px] text-slate-600">
+                        {tr(lang, 'ดำเนินการโดย:', 'Reviewed by:')}{' '}
+                        <strong>{liveEditingTask.approvalBy}</strong>
+                        {liveEditingTask.approvalAt && (
+                          <span className="ml-1.5 text-slate-400">
+                            ({new Date(liveEditingTask.approvalAt).toLocaleString(
+                              lang === 'th' ? 'th-TH' : 'en-US'
+                            )})
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <input
+                      value={approvalNoteDraft}
+                      onChange={(e) => setApprovalNoteDraft(e.target.value)}
+                      placeholder={tr(
+                        lang,
+                        'หมายเหตุผู้อนุมัติ (ไม่บังคับ) เช่น ผ่านตามสเปก / แก้ไขหน้า 2...',
+                        'Reviewer note (optional)...'
+                      )}
+                      className="w-full rounded-xl border border-indigo-200/80 bg-white px-3 py-1.5 text-xs text-[#232240] focus:border-indigo-500 focus:outline-none"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleSetApprovalDecision(liveEditingTask, 'approved')}
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 transition"
+                      >
+                        <Check className="h-3 w-3" />
+                        {tr(lang, 'อนุมัติ (Approve)', 'Approve')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleSetApprovalDecision(liveEditingTask, 'changes_requested')
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-600 transition"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        {tr(lang, 'ขอแก้ไข', 'Request Changes')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSetApprovalDecision(liveEditingTask, 'rejected')}
+                        className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-700 transition"
+                      >
+                        <X className="h-3 w-3" />
+                        {tr(lang, 'ไม่อนุมัติ', 'Reject')}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
               {/* 2-Column Property Grid */}
               <div className="divide-y divide-[#F3F1FA] rounded-2xl border border-[#ECEAF6] bg-[#FCFBFD] px-3.5">
@@ -2176,6 +2539,118 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   </div>
                 </div>
 
+                {/* Time Tracking (Live Timer + Est. vs Logged) */}
+                {liveEditingTask && (
+                  <div className="grid grid-cols-12 items-start gap-2 py-2.5">
+                    <label className="col-span-4 pt-1 text-[11.5px] font-medium text-slate-400 inline-flex items-center gap-1">
+                      <Timer className="h-3.5 w-3.5" />
+                      {tr(lang, 'จับเวลาทำงาน', 'Time Tracking')}
+                    </label>
+                    <div className="col-span-8 space-y-2">
+                      {(() => {
+                        const runningSecs = liveEditingTask.timerStartedAt
+                          ? Math.max(
+                              0,
+                              Math.floor(
+                                (timerNowMs - new Date(liveEditingTask.timerStartedAt).getTime()) /
+                                  1000
+                              )
+                            )
+                          : 0;
+                        const loggedMins = liveEditingTask.loggedMinutes ?? 0;
+                        const totalLoggedMins = loggedMins + Math.floor(runningSecs / 60);
+                        const estMins = Math.round((Number(editForm.estimatedHours) || 0) * 60);
+                        const pct = estMins > 0 ? Math.min(100, Math.round((totalLoggedMins / estMins) * 100)) : 0;
+                        const isOverEst = estMins > 0 && totalLoggedMins > estMins;
+
+                        return (
+                          <>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleTimer(liveEditingTask)}
+                                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                                  liveEditingTask.timerStartedAt
+                                    ? 'bg-rose-600 text-white hover:bg-rose-700'
+                                    : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                }`}
+                              >
+                                {liveEditingTask.timerStartedAt ? (
+                                  <>
+                                    <Square className="h-2.5 w-2.5 fill-white" />
+                                    {tr(lang, 'หยุดและบันทึก', 'Stop')} ({formatElapsedClock(runningSecs)})
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play className="h-2.5 w-2.5 fill-white" />
+                                    {tr(lang, 'เริ่มจับเวลา', 'Start Timer')}
+                                  </>
+                                )}
+                              </button>
+                              <span className="rounded-full bg-white border border-[#ECEAF6] px-2.5 py-1 text-[11px] font-bold text-[#232240]">
+                                {formatMinutesAsDuration(totalLoggedMins)}
+                                {estMins > 0 ? ` / ${editForm.estimatedHours}h` : ''}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10.5px] text-slate-400">
+                                {tr(lang, 'ประมาณการ (ชม.):', 'Est (hrs):')}
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                value={editForm.estimatedHours || ''}
+                                onChange={(e) =>
+                                  setEditForm((prev) => ({
+                                    ...prev,
+                                    estimatedHours: Math.max(0, Number(e.target.value) || 0),
+                                  }))
+                                }
+                                placeholder="0"
+                                className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-[#232240]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => void handleLogQuickMinutes(liveEditingTask, 15)}
+                                className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-[var(--theme-sidebar)]"
+                              >
+                                +15m
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleLogQuickMinutes(liveEditingTask, 30)}
+                                className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-[var(--theme-sidebar)]"
+                              >
+                                +30m
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleLogQuickMinutes(liveEditingTask, 60)}
+                                className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-[var(--theme-sidebar)]"
+                              >
+                                +1h
+                              </button>
+                            </div>
+
+                            {estMins > 0 && (
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEAF6]">
+                                <div
+                                  className={`h-full rounded-full transition-all ${
+                                    isOverEst ? 'bg-rose-500' : 'bg-emerald-500'
+                                  }`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                )}
+
                 {/* Project Custom Fields */}
                 {customFields.map((cf) => (
                   <div key={cf.id} className="grid grid-cols-12 items-center gap-2 py-2.5">
@@ -2244,6 +2719,137 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   className="w-full rounded-2xl border border-[#ECEAF6] bg-[#FCFBFD] px-3.5 py-2.5 text-xs leading-relaxed text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                 />
               </div>
+
+              {/* Attachments (Local Files/Images + External Links) */}
+              {liveEditingTask && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600">
+                      <Paperclip className="h-3.5 w-3.5 text-[var(--theme-sidebar)]" />
+                      {tr(
+                        lang,
+                        `ไฟล์แนบและลิงก์ (${liveEditingTask.attachments?.length ?? 0})`,
+                        `Attachments (${liveEditingTask.attachments?.length ?? 0})`
+                      )}
+                    </span>
+                    <label className="cursor-pointer inline-flex items-center gap-1 rounded-full border border-[#E2DFEE] bg-white px-3 py-1 text-[11px] font-semibold text-[#232240] hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition">
+                      <Upload className="h-3 w-3" />
+                      {tr(lang, 'อัปโหลดไฟล์/รูป', 'Upload File')}
+                      <input
+                        type="file"
+                        className="hidden"
+                        onChange={(e) => void handleUploadAttachmentFile(e)}
+                      />
+                    </label>
+                  </div>
+
+                  {attachError && (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
+                      {attachError}
+                    </div>
+                  )}
+
+                  {(liveEditingTask.attachments ?? []).length > 0 && (
+                    <div className="space-y-1.5">
+                      {(liveEditingTask.attachments ?? []).map((att) => {
+                        const isImage =
+                          att.kind === 'file' && (att.mimeType ?? '').startsWith('image/');
+                        return (
+                          <div
+                            key={att.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#ECEAF6] bg-[#FAF9FF] px-3 py-2"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              {isImage ? (
+                                <img
+                                  src={att.url}
+                                  alt={att.name}
+                                  className="h-9 w-9 shrink-0 rounded-lg object-cover border border-slate-200"
+                                />
+                              ) : (
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white border border-[#ECEAF6] text-[var(--theme-sidebar)]">
+                                  {att.kind === 'link' ? (
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Paperclip className="h-3.5 w-3.5" />
+                                  )}
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold text-[#232240]">
+                                  {att.name}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {att.kind === 'link'
+                                    ? att.url.slice(0, 48)
+                                    : `${Math.max(1, Math.round((att.sizeBytes ?? 0) / 1024))} KB`}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <a
+                                href={att.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                download={att.kind === 'file' ? att.name : undefined}
+                                title={
+                                  att.kind === 'file'
+                                    ? tr(lang, 'ดาวน์โหลดไฟล์', 'Download file')
+                                    : tr(lang, 'เปิดลิงก์', 'Open link')
+                                }
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[var(--theme-sidebar)]"
+                              >
+                                {att.kind === 'file' ? (
+                                  <Download className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                )}
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => void handleRemoveAttachment(att.id)}
+                                className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Add External Link Row */}
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#ECEAF6] bg-[#FCFBFD] p-2">
+                    <input
+                      value={attachLinkName}
+                      onChange={(e) => setAttachLinkName(e.target.value)}
+                      placeholder={tr(lang, 'ชื่อลิงก์ (เช่น Figma / Drive)', 'Link title')}
+                      className="w-36 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                    />
+                    <input
+                      value={attachLinkUrl}
+                      onChange={(e) => setAttachLinkUrl(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleAddAttachmentLink();
+                        }
+                      }}
+                      placeholder="https://drive.google.com/..."
+                      className="flex-1 min-w-[140px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!attachLinkUrl.trim()}
+                      onClick={() => void handleAddAttachmentLink()}
+                      className="theme-btn-primary rounded-full px-3 py-1 text-[11px] font-semibold disabled:opacity-40"
+                    >
+                      + {tr(lang, 'แนบลิงก์', 'Link')}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Sub-tasks Section */}
               <div className="space-y-2.5">

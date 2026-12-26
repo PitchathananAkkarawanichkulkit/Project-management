@@ -16,6 +16,7 @@ import type {
   AiActionType,
   AiMessage,
   AppSettings,
+  ApprovalStatus,
   AutomationRule,
   CreateDocInput,
   CreateProjectInput,
@@ -37,6 +38,7 @@ import type {
   SubTask,
   Task,
   TaskActivity,
+  TaskAttachment,
   TaskComment,
   TaskPriority,
   TaskStatus,
@@ -44,6 +46,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  WebhookPlatform,
 } from '../shared/types';
 
 function nowIso(): string {
@@ -211,6 +214,28 @@ function parseCustomFieldValues(raw: unknown): Record<string, string> {
     return out;
   } catch {
     return {};
+  }
+}
+
+function parseTaskAttachments(raw: unknown): TaskAttachment[] {
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((a) => a && typeof a.name === 'string' && typeof a.url === 'string')
+      .map((a, idx) => ({
+        id: typeof a.id === 'string' ? a.id : `att_${idx}_${Date.now()}`,
+        name: String(a.name),
+        kind: a.kind === 'file' ? 'file' : 'link',
+        url: String(a.url),
+        mimeType: typeof a.mimeType === 'string' ? a.mimeType : undefined,
+        sizeBytes: typeof a.sizeBytes === 'number' ? a.sizeBytes : undefined,
+        addedBy: typeof a.addedBy === 'string' ? a.addedBy : undefined,
+        createdAt: typeof a.createdAt === 'string' ? a.createdAt : nowIso(),
+      }));
+  } catch {
+    return [];
   }
 }
 
@@ -436,6 +461,30 @@ export class VoxPilotDatabase {
     if (!taskColumns.some((col) => col.name === 'custom_fields_json')) {
       db.run("ALTER TABLE tasks ADD COLUMN custom_fields_json TEXT NOT NULL DEFAULT '{}'");
     }
+    if (!taskColumns.some((col) => col.name === 'approval_status')) {
+      db.run("ALTER TABLE tasks ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'none'");
+    }
+    if (!taskColumns.some((col) => col.name === 'approval_by')) {
+      db.run("ALTER TABLE tasks ADD COLUMN approval_by TEXT NOT NULL DEFAULT ''");
+    }
+    if (!taskColumns.some((col) => col.name === 'approval_at')) {
+      db.run("ALTER TABLE tasks ADD COLUMN approval_at TEXT NOT NULL DEFAULT ''");
+    }
+    if (!taskColumns.some((col) => col.name === 'approval_note')) {
+      db.run("ALTER TABLE tasks ADD COLUMN approval_note TEXT NOT NULL DEFAULT ''");
+    }
+    if (!taskColumns.some((col) => col.name === 'attachments_json')) {
+      db.run("ALTER TABLE tasks ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!taskColumns.some((col) => col.name === 'estimated_hours')) {
+      db.run('ALTER TABLE tasks ADD COLUMN estimated_hours REAL NOT NULL DEFAULT 0');
+    }
+    if (!taskColumns.some((col) => col.name === 'logged_minutes')) {
+      db.run('ALTER TABLE tasks ADD COLUMN logged_minutes INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!taskColumns.some((col) => col.name === 'timer_started_at')) {
+      db.run("ALTER TABLE tasks ADD COLUMN timer_started_at TEXT NOT NULL DEFAULT ''");
+    }
     const projectColumns = this.queryAll<{ name: string }>('PRAGMA table_info(projects)');
     if (!projectColumns.some((col) => col.name === 'custom_phases_json')) {
       db.run("ALTER TABLE projects ADD COLUMN custom_phases_json TEXT NOT NULL DEFAULT '[]'");
@@ -448,6 +497,12 @@ export class VoxPilotDatabase {
     }
     if (!projectColumns.some((col) => col.name === 'automation_rules_json')) {
       db.run("ALTER TABLE projects ADD COLUMN automation_rules_json TEXT NOT NULL DEFAULT ''");
+    }
+    if (!projectColumns.some((col) => col.name === 'webhook_url')) {
+      db.run("ALTER TABLE projects ADD COLUMN webhook_url TEXT NOT NULL DEFAULT ''");
+    }
+    if (!projectColumns.some((col) => col.name === 'webhook_platform')) {
+      db.run("ALTER TABLE projects ADD COLUMN webhook_platform TEXT NOT NULL DEFAULT 'teams'");
     }
     // Migrate legacy 'blocked' status to 'hold'
     db.run("UPDATE tasks SET status = 'hold' WHERE status = 'blocked'");
@@ -471,6 +526,8 @@ export class VoxPilotDatabase {
         typeof row.automation_rules_json === 'string' && row.automation_rules_json.trim()
           ? parseAutomationRules(row.automation_rules_json)
           : DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })),
+      webhookUrl: String(row.webhook_url ?? ''),
+      webhookPlatform: (String(row.webhook_platform ?? 'teams') || 'teams') as WebhookPlatform,
       teamMembers: parseTeamMembers(row.team_members_json),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
@@ -501,6 +558,14 @@ export class VoxPilotDatabase {
       comments: parseTaskComments(row.comments_json),
       activities: parseTaskActivities(row.activities_json),
       customFields: parseCustomFieldValues(row.custom_fields_json),
+      approvalStatus: (String(row.approval_status ?? 'none') || 'none') as ApprovalStatus,
+      approvalBy: String(row.approval_by ?? ''),
+      approvalAt: String(row.approval_at ?? ''),
+      approvalNote: String(row.approval_note ?? ''),
+      attachments: parseTaskAttachments(row.attachments_json),
+      estimatedHours: Number(row.estimated_hours ?? 0),
+      loggedMinutes: Number(row.logged_minutes ?? 0),
+      timerStartedAt: String(row.timer_started_at ?? ''),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
     };
@@ -762,7 +827,7 @@ export class VoxPilotDatabase {
       `UPDATE projects SET
         name = ?, code = ?, category = ?, phase = ?, status = ?, description = ?,
         client_name = ?, target_go_live = ?, tech_stack = ?, custom_phases_json = ?,
-        custom_fields_json = ?, automation_rules_json = ?, team_members_json = ?, updated_at = ?
+        custom_fields_json = ?, automation_rules_json = ?, webhook_url = ?, webhook_platform = ?, team_members_json = ?, updated_at = ?
       WHERE id = ?`,
       [
         input.name ?? existing.name,
@@ -777,6 +842,8 @@ export class VoxPilotDatabase {
         JSON.stringify(nextCustomPhases),
         JSON.stringify(nextCustomFields),
         JSON.stringify(nextAutomationRules),
+        input.webhookUrl !== undefined ? input.webhookUrl.trim() : (existing.webhookUrl ?? ''),
+        input.webhookPlatform ?? existing.webhookPlatform ?? 'teams',
         JSON.stringify(nextTeamMembers),
         now,
         input.id,
@@ -846,8 +913,10 @@ export class VoxPilotDatabase {
     this.run(
       `INSERT INTO tasks (
         id, project_id, title, description, phase, status, priority, owner, assignee, start_date, due_date,
-        subtasks_json, tags_json, is_milestone, depends_on_json, sort_order, comments_json, activities_json, custom_fields_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?)`,
+        subtasks_json, tags_json, is_milestone, depends_on_json, sort_order, comments_json, activities_json, custom_fields_json,
+        approval_status, approval_by, approval_at, approval_note, attachments_json, estimated_hours, logged_minutes, timer_started_at,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, '', '', '', ?, ?, ?, '', ?, ?)`,
       [
         id,
         input.projectId,
@@ -867,6 +936,10 @@ export class VoxPilotDatabase {
         input.sortOrder ?? existingCount,
         JSON.stringify(initialActivities),
         JSON.stringify(input.customFields ?? {}),
+        input.approvalStatus ?? 'none',
+        JSON.stringify(input.attachments ?? []),
+        Number(input.estimatedHours ?? 0),
+        Math.max(0, Math.round(Number(input.loggedMinutes ?? 0))),
         now,
         now,
       ]
@@ -893,7 +966,9 @@ export class VoxPilotDatabase {
       `UPDATE tasks SET
         title = ?, description = ?, phase = ?, status = ?, priority = ?,
         owner = ?, assignee = ?, start_date = ?, due_date = ?, subtasks_json = ?, tags_json = ?,
-        is_milestone = ?, depends_on_json = ?, sort_order = ?, comments_json = ?, activities_json = ?, custom_fields_json = ?, updated_at = ?
+        is_milestone = ?, depends_on_json = ?, sort_order = ?, comments_json = ?, activities_json = ?, custom_fields_json = ?,
+        approval_status = ?, approval_by = ?, approval_at = ?, approval_note = ?,
+        attachments_json = ?, estimated_hours = ?, logged_minutes = ?, timer_started_at = ?, updated_at = ?
       WHERE id = ?`,
       [
         next.title,
@@ -913,6 +988,14 @@ export class VoxPilotDatabase {
         JSON.stringify(next.comments ?? []),
         JSON.stringify(next.activities ?? []),
         JSON.stringify(next.customFields ?? {}),
+        next.approvalStatus ?? 'none',
+        next.approvalBy ?? '',
+        next.approvalAt ?? '',
+        next.approvalNote ?? '',
+        JSON.stringify(next.attachments ?? []),
+        Number(next.estimatedHours ?? 0),
+        Math.max(0, Math.round(Number(next.loggedMinutes ?? 0))),
+        next.timerStartedAt ?? '',
         now,
         input.id,
       ]

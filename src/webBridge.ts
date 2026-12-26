@@ -380,6 +380,14 @@ function createRemoteApiBridge(): VoxPilotBridge {
         };
       },
     },
+
+    integrations: {
+      sendWebhook: (payload) =>
+        apiJson('/api/integrations/webhook', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+    },
   };
 }
 
@@ -487,6 +495,9 @@ export function createWebBridge(): VoxPilotBridge {
           innerUnsub?.();
         };
       },
+    },
+    integrations: {
+      sendWebhook: (p) => resolveBridge().then((b) => b.integrations.sendWebhook(p)),
     },
   };
 }

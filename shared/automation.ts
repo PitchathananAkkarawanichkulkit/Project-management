@@ -85,6 +85,36 @@ export function applyTaskUpdateWithRules(
     log('milestone', patch.isMilestone ? 'Marked as Milestone' : 'Unmarked Milestone');
   }
   if (
+    patch.approvalStatus !== undefined &&
+    patch.approvalStatus !== (existing.approvalStatus ?? 'none')
+  ) {
+    const labelMap: Record<string, string> = {
+      none: 'Removed Approval',
+      pending: 'Requested Approval',
+      approved: 'Approved ✓',
+      changes_requested: 'Requested Changes',
+      rejected: 'Rejected',
+    };
+    const notePart = patch.approvalNote ? ` — "${patch.approvalNote}"` : '';
+    log('approval', `${labelMap[patch.approvalStatus] ?? patch.approvalStatus}${notePart}`);
+  }
+  if (
+    patch.loggedMinutes !== undefined &&
+    patch.loggedMinutes !== (existing.loggedMinutes ?? 0)
+  ) {
+    const delta = patch.loggedMinutes - (existing.loggedMinutes ?? 0);
+    if (delta > 0) {
+      log('time', `+${delta}m (total ${patch.loggedMinutes}m)`);
+    }
+  }
+  if (
+    patch.attachments !== undefined &&
+    patch.attachments.length > (existing.attachments?.length ?? 0)
+  ) {
+    const newest = patch.attachments[patch.attachments.length - 1];
+    log('attachment', `Added ${newest.name}`);
+  }
+  if (
     patch.comments !== undefined &&
     patch.comments.length > (existing.comments?.length ?? 0)
   ) {
@@ -116,6 +146,32 @@ export function applyTaskUpdateWithRules(
       patch.customFields !== undefined
         ? { ...patch.customFields }
         : { ...(existing.customFields ?? {}) },
+    approvalStatus:
+      patch.approvalStatus !== undefined
+        ? patch.approvalStatus
+        : (existing.approvalStatus ?? 'none'),
+    approvalBy:
+      patch.approvalBy !== undefined ? patch.approvalBy : (existing.approvalBy ?? ''),
+    approvalAt:
+      patch.approvalAt !== undefined ? patch.approvalAt : (existing.approvalAt ?? ''),
+    approvalNote:
+      patch.approvalNote !== undefined ? patch.approvalNote : (existing.approvalNote ?? ''),
+    attachments:
+      patch.attachments !== undefined
+        ? [...patch.attachments]
+        : [...(existing.attachments ?? [])],
+    estimatedHours:
+      patch.estimatedHours !== undefined
+        ? patch.estimatedHours
+        : (existing.estimatedHours ?? 0),
+    loggedMinutes:
+      patch.loggedMinutes !== undefined
+        ? patch.loggedMinutes
+        : (existing.loggedMinutes ?? 0),
+    timerStartedAt:
+      patch.timerStartedAt !== undefined
+        ? patch.timerStartedAt
+        : (existing.timerStartedAt ?? ''),
     activities: nextActivities.slice(-40),
     updatedAt: nowIsoStr,
   };

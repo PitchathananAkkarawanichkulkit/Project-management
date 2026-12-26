@@ -10,6 +10,7 @@ import {
   applyTaskUpdateWithRules,
   DEFAULT_AUTOMATION_RULES,
 } from '../shared/automation';
+import { formatWebhookPayload } from '../shared/integrations';
 import {
   getBlueprintForCategory,
   getDocumentTemplate,
@@ -487,6 +488,9 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
             input.automationRules ??
             existing.automationRules ??
             DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })),
+          webhookUrl:
+            input.webhookUrl !== undefined ? input.webhookUrl.trim() : (existing.webhookUrl ?? ''),
+          webhookPlatform: input.webhookPlatform ?? existing.webhookPlatform ?? 'teams',
           teamMembers: input.teamMembers ?? existing.teamMembers,
           updatedAt: now,
         };
@@ -648,6 +652,14 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
             },
           ],
           customFields: input.customFields ?? {},
+          approvalStatus: input.approvalStatus ?? 'none',
+          approvalBy: '',
+          approvalAt: '',
+          approvalNote: '',
+          attachments: input.attachments ?? [],
+          estimatedHours: Number(input.estimatedHours ?? 0),
+          loggedMinutes: Math.max(0, Math.round(Number(input.loggedMinutes ?? 0))),
+          timerStartedAt: '',
           createdAt: now,
           updatedAt: now,
         };
@@ -1035,6 +1047,35 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
         };
         ch.addEventListener('message', listener);
         return () => ch.removeEventListener('message', listener);
+      },
+    },
+
+    integrations: {
+      sendWebhook: async ({ webhookUrl, platform, title, text }) => {
+        const url = (webhookUrl || '').trim();
+        if (!/^https?:\/\//i.test(url)) {
+          return { ok: false, error: 'Webhook URL ต้องขึ้นต้นด้วย https:// หรือ http://' };
+        }
+        try {
+          const body = formatWebhookPayload(platform, title, text);
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          if (!res.ok) {
+            return { ok: false, status: res.status, error: `HTTP ${res.status}` };
+          }
+          return { ok: true, status: res.status };
+        } catch (err) {
+          return {
+            ok: false,
+            error:
+              'เบราว์เซอร์บล็อก CORS ของปลายทาง Webhook ในโหมด Static — แนะนำกด "คัดลอกข้อความสรุป" เพื่อวางในกลุ่มแชท หรือรันผ่าน Local/Node Server ครับ (' +
+              (err instanceof Error ? err.message : String(err)) +
+              ')',
+          };
+        }
       },
     },
   };

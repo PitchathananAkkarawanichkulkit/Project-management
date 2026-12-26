@@ -18,14 +18,18 @@ import {
   ListChecks,
   Lock,
   MessageSquare,
+  Paperclip,
   Plus,
+  ShieldCheck,
   Square,
+  Timer,
   Trash2,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
+import { formatMinutesAsDuration } from '@shared/integrations';
 import { priorityLabel, statusLabel, tr } from '@shared/i18n';
 import type {
   AppLanguage,
@@ -339,6 +343,21 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
       .map((depId) => tasks.find((t) => t.id === depId))
       .filter((dep): dep is Task => Boolean(dep && dep.status !== 'done'));
     const commentCount = task.comments?.length ?? 0;
+    const attachmentCount = task.attachments?.length ?? 0;
+    const hasTime =
+      (task.loggedMinutes ?? 0) > 0 ||
+      (task.estimatedHours ?? 0) > 0 ||
+      Boolean(task.timerStartedAt);
+    const approvalLabelMap: Record<string, { label: string; cls: string }> = {
+      pending: { label: tr(lang, 'รออนุมัติ', 'Pending Approval'), cls: 'bg-amber-50 text-amber-700' },
+      approved: { label: tr(lang, 'อนุมัติแล้ว ✓', 'Approved ✓'), cls: 'bg-emerald-50 text-emerald-700' },
+      changes_requested: { label: tr(lang, 'ขอแก้ไข', 'Changes Req'), cls: 'bg-orange-50 text-orange-700' },
+      rejected: { label: tr(lang, 'ไม่อนุมัติ', 'Rejected'), cls: 'bg-rose-50 text-rose-700' },
+    };
+    const approvalPill =
+      task.approvalStatus && task.approvalStatus !== 'none'
+        ? approvalLabelMap[task.approvalStatus]
+        : null;
 
     return (
       <React.Fragment key={task.id}>
@@ -513,6 +532,39 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                       >
                         <MessageSquare className="h-2.5 w-2.5" />
                         {commentCount}
+                      </button>
+                    )}
+                    {approvalPill && (
+                      <span
+                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold ${approvalPill.cls}`}
+                      >
+                        <ShieldCheck className="h-2.5 w-2.5" />
+                        {approvalPill.label}
+                      </span>
+                    )}
+                    {attachmentCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onEditTask(task)}
+                        className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 hover:bg-indigo-100"
+                      >
+                        <Paperclip className="h-2.5 w-2.5" />
+                        {attachmentCount}
+                      </button>
+                    )}
+                    {hasTime && (
+                      <button
+                        type="button"
+                        onClick={() => onEditTask(task)}
+                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          task.timerStartedAt
+                            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <Timer className={`h-2.5 w-2.5 ${task.timerStartedAt ? 'animate-pulse text-emerald-500' : ''}`} />
+                        {formatMinutesAsDuration(task.loggedMinutes ?? 0)}
+                        {(task.estimatedHours ?? 0) > 0 ? `/${task.estimatedHours}h` : ''}
                       </button>
                     )}
                     {isOverdue && (

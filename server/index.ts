@@ -11,6 +11,7 @@ import {
 } from '../electron/importer';
 import { buildProjectExcelBuffer } from '../electron/exporter';
 import { getPhaseLabel, getPhaseShortLabel } from '../shared/templates';
+import { formatWebhookPayload } from '../shared/integrations';
 import type {
   AiRequestInput,
   ApplyDocumentPlanInput,
@@ -23,6 +24,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  WebhookPlatform,
 } from '../shared/types';
 
 const MAX_BODY_BYTES = 35 * 1024 * 1024; // 35 MB (supports large Excel/PDF/SQLite restore)
@@ -477,6 +479,45 @@ export async function startWebServer(options?: {
           const deleted = db.deleteTemplate(templateMatch[1]);
           broadcastEvent({ type: 'sync', reason: 'templates:delete' });
           return sendJson(res, 200, { deleted });
+        }
+
+        // Team Chat Webhook Proxy (avoids browser CORS blocks)
+        if (method === 'POST' && pathname === '/api/integrations/webhook') {
+          const payload = await readJsonBody<{
+            webhookUrl: string;
+            platform: WebhookPlatform;
+            title: string;
+            text: string;
+          }>(req);
+          const url = (payload.webhookUrl || '').trim();
+          if (!/^https?:\/\//i.test(url)) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: 'Webhook URL ต้องขึ้นต้นด้วย https:// หรือ http://',
+            });
+          }
+          try {
+            const body = formatWebhookPayload(payload.platform, payload.title, payload.text);
+            const hookRes = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            });
+            if (!hookRes.ok) {
+              const errText = await hookRes.text().catch(() => '');
+              return sendJson(res, 200, {
+                ok: false,
+                status: hookRes.status,
+                error: errText || `HTTP ${hookRes.status}`,
+              });
+            }
+            return sendJson(res, 200, { ok: true, status: hookRes.status });
+          } catch (err) {
+            return sendJson(res, 200, {
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
         }
 
         // Documents & Importer

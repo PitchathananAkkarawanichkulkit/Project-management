@@ -14,6 +14,11 @@ import {
   getPhaseShortLabel,
   PHASES,
 } from '../shared/templates';
+import {
+  buildProjectDigestText,
+  buildProjectIcs,
+  formatWebhookPayload,
+} from '../shared/integrations';
 import { localizePhase, statusLabel } from '../shared/i18n';
 import { startWebServer } from '../server/index';
 
@@ -677,5 +682,87 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
     const reloaded = db2.getProjectBundle(created.project.id)!;
     expect(reloaded.tasks.find((t) => t.id === t2.id)?.comments?.[0]?.text).toContain('@Nida');
     expect(reloaded.tasks.find((t) => t.id === t1.id)?.customFields?.cf_budget).toBe('15000');
+  });
+
+  it('supports Approval workflow, Attachments, Time Tracking, Calendar .ics export, and Team Chat Webhook formatting', async () => {
+    const dbPath = createTempDbPath();
+    const db = new VoxPilotDatabase(dbPath);
+    await db.init();
+
+    const created = createTestProject(db);
+    db.updateProject({
+      id: created.project.id,
+      webhookUrl: 'https://hooks.slack.com/services/T000/B000/XXXX',
+      webhookPlatform: 'slack',
+    });
+
+    const task = db.createTask({
+      projectId: created.project.id,
+      title: 'Approve Budget Proposal',
+      phase: '',
+      priority: 'high',
+      owner: 'Nida',
+      startDate: '2027-02-01',
+      dueDate: '2027-02-05',
+      isMilestone: true,
+      approvalStatus: 'pending',
+      estimatedHours: 4,
+    });
+
+    const updated = db.updateTask({
+      id: task.id,
+      approvalStatus: 'approved',
+      approvalBy: 'Boss',
+      approvalAt: '2027-02-02T09:00:00.000Z',
+      approvalNote: 'ผ่านตามงบที่กำหนด',
+      loggedMinutes: 150,
+      attachments: [
+        {
+          id: 'att_1',
+          name: 'Budget-2027.pdf',
+          kind: 'link',
+          url: 'https://drive.google.com/file/d/test',
+          addedBy: 'Nida',
+          createdAt: '2027-02-01T10:00:00.000Z',
+        },
+      ],
+      actor: 'Boss',
+    })!;
+
+    expect(updated.approvalStatus).toBe('approved');
+    expect(updated.approvalBy).toBe('Boss');
+    expect(updated.loggedMinutes).toBe(150);
+    expect(updated.attachments?.length).toBe(1);
+    expect((updated.activities ?? []).some((a) => a.action === 'approval')).toBe(true);
+    expect((updated.activities ?? []).some((a) => a.action === 'time')).toBe(true);
+    expect((updated.activities ?? []).some((a) => a.action === 'attachment')).toBe(true);
+
+    // Reload DB to verify persistence
+    const db2 = new VoxPilotDatabase(dbPath);
+    await db2.init();
+    const bundle = db2.getProjectBundle(created.project.id)!;
+    expect(bundle.project.webhookPlatform).toBe('slack');
+    expect(bundle.project.webhookUrl).toContain('hooks.slack.com');
+    const persisted = bundle.tasks.find((t) => t.id === task.id)!;
+    expect(persisted.approvalStatus).toBe('approved');
+    expect(persisted.estimatedHours).toBe(4);
+    expect(persisted.loggedMinutes).toBe(150);
+    expect(persisted.attachments?.[0]?.name).toBe('Budget-2027.pdf');
+
+    // Verify RFC 5545 .ics calendar generation
+    const icsOut = buildProjectIcs(bundle);
+    expect(icsOut.eventCount).toBeGreaterThanOrEqual(2); // targetGoLive + task
+    expect(icsOut.ics).toContain('BEGIN:VCALENDAR');
+    expect(icsOut.ics).toContain('Approve Budget Proposal');
+    expect(icsOut.ics).toContain('DTSTART;VALUE=DATE:20270201');
+    expect(icsOut.fileName.endsWith('.ics')).toBe(true);
+
+    // Verify digest & webhook payload formatting
+    const digest = buildProjectDigestText(bundle);
+    expect(digest).toContain(bundle.project.name);
+    const teamsPayload = formatWebhookPayload('teams', 'Status Update', digest);
+    expect(teamsPayload['@type']).toBe('MessageCard');
+    const slackPayload = formatWebhookPayload('slack', 'Status Update', digest);
+    expect(String(slackPayload.text)).toContain('Status Update');
   });
 });

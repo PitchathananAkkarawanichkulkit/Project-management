@@ -82,6 +82,26 @@ export interface TaskActivity {
   createdAt: string;
 }
 
+export type ApprovalStatus =
+  | 'none'
+  | 'pending'
+  | 'approved'
+  | 'changes_requested'
+  | 'rejected';
+
+export interface TaskAttachment {
+  id: string;
+  name: string;
+  kind: 'file' | 'link';
+  url: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  addedBy?: string;
+  createdAt: string;
+}
+
+export type WebhookPlatform = 'teams' | 'slack' | 'discord' | 'generic';
+
 export type CustomFieldType = 'text' | 'number' | 'select';
 
 export interface CustomFieldDefinition {
@@ -161,6 +181,8 @@ export interface Project {
   customPhases: PhaseDefinition[];
   customFields?: CustomFieldDefinition[];
   automationRules?: AutomationRule[];
+  webhookUrl?: string;
+  webhookPlatform?: WebhookPlatform;
   teamMembers: TeamMember[];
   createdAt: string;
   updatedAt: string;
@@ -213,6 +235,14 @@ export interface Task {
   comments?: TaskComment[];
   activities?: TaskActivity[];
   customFields?: Record<string, string>;
+  approvalStatus?: ApprovalStatus;
+  approvalBy?: string;
+  approvalAt?: string;
+  approvalNote?: string;
+  attachments?: TaskAttachment[];
+  estimatedHours?: number;
+  loggedMinutes?: number;
+  timerStartedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -332,6 +362,8 @@ export interface UpdateProjectInput {
   customPhases?: PhaseDefinition[];
   customFields?: CustomFieldDefinition[];
   automationRules?: AutomationRule[];
+  webhookUrl?: string;
+  webhookPlatform?: WebhookPlatform;
   teamMembers?: TeamMember[];
 }
 
@@ -352,6 +384,10 @@ export interface CreateTaskInput {
   dependsOn?: string[];
   sortOrder?: number;
   customFields?: Record<string, string>;
+  approvalStatus?: ApprovalStatus;
+  attachments?: TaskAttachment[];
+  estimatedHours?: number;
+  loggedMinutes?: number;
 }
 
 export interface UpdateTaskInput {
@@ -373,6 +409,14 @@ export interface UpdateTaskInput {
   comments?: TaskComment[];
   activities?: TaskActivity[];
   customFields?: Record<string, string>;
+  approvalStatus?: ApprovalStatus;
+  approvalBy?: string;
+  approvalAt?: string;
+  approvalNote?: string;
+  attachments?: TaskAttachment[];
+  estimatedHours?: number;
+  loggedMinutes?: number;
+  timerStartedAt?: string;
   actor?: string;
 }
 
