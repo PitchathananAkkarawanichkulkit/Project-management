@@ -858,8 +858,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <p className="text-xs text-slate-500">
             {tr(
               lang,
-              `จัดการงานทั้งหมด ${tasks.length} รายการ สไตล์ Asana — ติ๊กเสร็จในคลิกเดียว ลากย้าย Section/คอลัมน์ และเปิดแถบรายละเอียดด้านขวา`,
-              `Manage ${tasks.length} tasks — Asana-style List, Board, Timeline, 1-click complete & slide-over details`
+              `จัดการงานทั้งหมด ${tasks.length} รายการ — ติ๊กเสร็จในคลิกเดียว ลากย้าย Section/คอลัมน์ และเปิดแถบรายละเอียดด้านขวา`,
+              `Manage ${tasks.length} tasks — List, Board, Timeline, 1-click complete & slide-over details`
             )}
           </p>
           <h1 className="text-[28px] font-semibold tracking-tight text-[#232B42] leading-tight">
@@ -1565,7 +1565,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         />
       )}
 
-      {/* Asana-style Right-Side Slide-Over Task Detail Drawer */}
+      {/* Right-Side Slide-Over Task Detail Drawer */}
       {editingTask && (
         <>
           <div
@@ -1578,7 +1578,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             aria-label={tr(lang, 'รายละเอียดงาน', 'Task Details')}
             className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[540px] flex-col border-l border-[#ECEAF6] bg-white shadow-2xl"
           >
-            {/* Top Asana Action Bar */}
+            {/* Top Action Bar */}
             <div className="flex items-center justify-between gap-2 border-b border-[#ECEAF6] px-5 py-3.5">
               <button
                 type="button"
@@ -1633,7 +1633,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
 
             {/* Scrollable Detail Content */}
             <form
-              id="asana-task-detail-form"
+              id="task-detail-drawer-form"
               onSubmit={(e) => void handleSaveEdit(e)}
               className="flex-1 space-y-5 overflow-y-auto px-6 py-5 text-xs"
             >
@@ -1652,7 +1652,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 />
               </div>
 
-              {/* Asana-style 2-Column Property Grid */}
+              {/* 2-Column Property Grid */}
               <div className="divide-y divide-[#F3F1FA] rounded-2xl border border-[#ECEAF6] bg-[#FCFBFD] px-3.5">
                 {/* Owner */}
                 <div className="grid grid-cols-12 items-center gap-2 py-2.5">
@@ -1878,7 +1878,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 />
               </div>
 
-              {/* Asana-style Sub-tasks Section */}
+              {/* Sub-tasks Section */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600">
@@ -2017,7 +2017,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 </button>
                 <button
                   type="submit"
-                  form="asana-task-detail-form"
+                  form="task-detail-drawer-form"
                   className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold shadow-sm"
                 >
                   <Save className="h-3.5 w-3.5" />

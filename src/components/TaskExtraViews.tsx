@@ -78,7 +78,7 @@ function toIsoDate(d: Date): string {
 }
 
 // ============================================================
-// 1. ASANA-STYLE LIST VIEW (Grouped Sections + 1-Click Complete + Inline Add + DnD)
+// 1. GROUPED LIST VIEW (Collapsible Sections + 1-Click Complete + Inline Add + DnD)
 // ============================================================
 interface TaskTableViewProps {
   lang: AppLanguage;
@@ -229,7 +229,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
               : 'hover:bg-[#FAF9FF]'
           }`}
         >
-          {/* Title + Asana Check Circle + Subtask toggle */}
+          {/* Title + Check Circle + Subtask toggle */}
           <td className="px-3 py-2 align-middle">
             <div className="flex items-center gap-2">
               {groupBySection && (
@@ -254,7 +254,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 <span className="w-4 shrink-0" />
               )}
 
-              {/* Asana 1-Click Check Circle */}
+              {/* 1-Click Check Circle */}
               <button
                 type="button"
                 onClick={() =>
@@ -315,7 +315,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                   </div>
                 </div>
 
-                {/* Asana Hover "Details ›" Button */}
+                {/* Hover "Details ›" Button */}
                 <button
                   type="button"
                   onClick={() => onEditTask(task)}
@@ -515,7 +515,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
 
   return (
     <div className="soft-card overflow-hidden">
-      {/* Asana List Mode Switcher Strip */}
+      {/* List Mode Switcher Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EEF8] bg-[#FAF9FF] px-4 py-2 text-xs">
         <div className="flex items-center gap-1.5">
           <button
@@ -527,7 +527,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-400'
             }`}
           >
-            {tr(lang, 'จัดกลุ่มตามเฟส (Asana Sections)', 'Group by Section')}
+            {tr(lang, 'จัดกลุ่มตามเฟส (Sections)', 'Group by Section')}
           </button>
           <button
             type="button"
@@ -582,7 +582,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
 
                 return (
                   <React.Fragment key={phase.id}>
-                    {/* Collapsible Asana Section Header */}
+                    {/* Collapsible Section Header */}
                     <tr
                       onDragOver={(e) => {
                         e.preventDefault();
@@ -644,7 +644,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                     {!isCollapsed && (
                       <>
                         {sectionTasks.map(renderTaskRow)}
-                        {/* Asana Rapid-Fire Inline "+ Add task..." Row */}
+                        {/* Rapid-Fire Inline "+ Add task..." Row */}
                         {onCreateTaskInPhase && (
                           <tr className="border-b border-[#F2F0FA] bg-white hover:bg-[#FCFBFF]">
                             <td colSpan={7} className="px-3 py-1.5 pl-12">
