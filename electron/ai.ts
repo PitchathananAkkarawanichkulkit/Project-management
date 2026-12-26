@@ -139,11 +139,9 @@ function buildProjectContextText(bundle: ProjectDetailBundle, attachedDocIds?: s
         subs.length > 0
           ? ` | sub:${subs.filter((s) => s.isCompleted).length}/${subs.length}`
           : '';
-      return `- [${t.status.toUpperCase()} | ${t.priority} | ${getPhaseShortLabel(t.phase, project.customPhases)}${
-        t.startDate ? ` | start:${t.startDate}` : ''
-      }${t.dueDate ? ` | due:${t.dueDate}` : ''}${t.owner ? ` | owner:${t.owner}` : ''}${
-        t.assignee ? ` | @${t.assignee}` : ''
-      }${subText}] ${t.title}`;
+      return `- [${t.status.toUpperCase()} | ${t.priority} | ${getPhaseShortLabel(t.phase, project.customPhases)}${t.startDate ? ` | start:${t.startDate}` : ''
+        }${t.dueDate ? ` | due:${t.dueDate}` : ''}${t.owner ? ` | owner:${t.owner}` : ''}${t.assignee ? ` | @${t.assignee}` : ''
+        }${subText}] ${t.title}`;
     })
     .join('\n');
 
@@ -202,7 +200,7 @@ ${recList || '- ไม่มีประเด็นเร่งด่วน'}${
 }
 
 function buildSystemPrompt(): string {
-  return `คุณคือ "Project Management AI Co-Pilot" ผู้เชี่ยวชาญด้านการบริหารจัดการโครงการ (Senior Project Manager & Operations Strategist)
+  return `คุณคือ "Project Management AI" ผู้เชี่ยวชาญด้านการบริหารจัดการโครงการ (Senior Project Manager & Operations Strategist)
 เชี่ยวชาญการวางแผนและบริหารโปรเจ็คทุกประเภท (ธุรกิจ, การตลาด, พัฒนาสินค้า/บริการ, ซอฟต์แวร์/IT, ปฏิบัติการ, อีเวนต์ และโครงการทั่วไป):
 - การกำหนดขอบเขตงาน (Scope), ตัวชี้วัด (KPI), การแบ่งงานย่อย (WBS) และการจัดลำดับความสำคัญ
 - การบริหารไทม์ไลน์ (Start Date / Due Date), ทรัพยากร, งบประมาณ และการจัดการงานที่ติดขัด (Blockers)
@@ -328,8 +326,7 @@ function runOfflineSmartAdvisor(
     const listMd = extracted
       .map(
         (t, idx) =>
-          `${idx + 1}. **[${t.priority.toUpperCase()} | ${getPhaseShortLabel(t.phase, project.customPhases)}]** ${t.title}${
-            t.assignee ? ` *(ผู้รับผิดชอบ: ${t.assignee})*` : ''
+          `${idx + 1}. **[${t.priority.toUpperCase()} | ${getPhaseShortLabel(t.phase, project.customPhases)}]** ${t.title}${t.assignee ? ` *(ผู้รับผิดชอบ: ${t.assignee})*` : ''
           }`
       )
       .join('\n');
@@ -453,11 +450,11 @@ ${flowEdges.join('\n')}
     const recMarkdown =
       recommendations.length > 0
         ? recommendations
-            .map(
-              (r, i) =>
-                `### ${i + 1}. ${r.title} (${r.urgency.toUpperCase()})\n- **เหตุผล:** ${r.reason}\n- **เฟส:** \`${getPhaseShortLabel(r.phase, project.customPhases)}\` · **ดำเนินการ:** ${r.actionLabel}`
-            )
-            .join('\n\n')
+          .map(
+            (r, i) =>
+              `### ${i + 1}. ${r.title} (${r.urgency.toUpperCase()})\n- **เหตุผล:** ${r.reason}\n- **เฟส:** \`${getPhaseShortLabel(r.phase, project.customPhases)}\` · **ดำเนินการ:** ${r.actionLabel}`
+          )
+          .join('\n\n')
         : 'โปรเจ็คมีความคืบหน้าดีมาก! ไม่พบรายการค้างเร่งด่วนในขณะนี้';
 
     return {
@@ -712,15 +709,15 @@ export async function runAiAssistant(
       tasks.length > 0
         ? tasks
         : shouldSuggestTasks
-        ? buildFallbackSuggestedTasks(bundle)
-        : undefined;
+          ? buildFallbackSuggestedTasks(bundle)
+          : undefined;
 
     const suggestedDocTitle =
       input.actionType === 'draft-doc'
         ? getDocumentTemplate(input.docCategory ?? 'plan', bundle.project.name).title
         : input.actionType === 'diagram'
-        ? `Project Workflow Diagram — ${bundle.project.name}`
-        : undefined;
+          ? `Project Workflow Diagram — ${bundle.project.name}`
+          : undefined;
 
     return {
       reply: cleanedReply,
