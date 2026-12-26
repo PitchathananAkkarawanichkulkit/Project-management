@@ -1,33 +1,30 @@
-import { getPhaseShortLabel, PHASES } from './templates';
+import { getAllPhases, getPhaseShortLabel } from './templates';
 import type {
   AlertItem,
   DocCategory,
   DocumentItem,
   GuidelineItem,
   NextStepRecommendation,
+  PhaseDefinition,
   Project,
   ProjectPhase,
   ProjectStats,
   Task,
 } from './types';
 
-const PHASE_ORDER: ProjectPhase[] = [
-  'discovery',
-  'architecture',
-  'provisioning',
-  'integration',
-  'testing',
-  'golive',
-];
-
-export function getPhaseIndex(phase: ProjectPhase): number {
-  return PHASE_ORDER.indexOf(phase);
+export function getPhaseIndex(phase: ProjectPhase, customPhases?: PhaseDefinition[]): number {
+  const list = getAllPhases(customPhases);
+  return list.findIndex((p) => p.id === phase);
 }
 
-export function getNextPhase(phase: ProjectPhase): ProjectPhase | null {
-  const idx = getPhaseIndex(phase);
-  if (idx < 0 || idx >= PHASE_ORDER.length - 1) return null;
-  return PHASE_ORDER[idx + 1];
+export function getNextPhase(
+  phase: ProjectPhase,
+  customPhases?: PhaseDefinition[]
+): ProjectPhase | null {
+  const list = getAllPhases(customPhases);
+  const idx = list.findIndex((p) => p.id === phase);
+  if (idx < 0 || idx >= list.length - 1) return null;
+  return list[idx + 1].id;
 }
 
 export function daysUntilDate(isoDate: string, now: Date = new Date()): number | null {
@@ -333,13 +330,13 @@ export function computeNextStepRecommendations(
   }
 
   // 6. Phase advancement readiness gate
-  const currentPhaseTasks = tasks.filter((t) => t.phase === project.phase);
+  const currentPhaseTasks = project.phase ? tasks.filter((t) => t.phase === project.phase) : [];
   const allCurrentPhaseTasksDone =
     currentPhaseTasks.length > 0 && currentPhaseTasks.every((t) => t.status === 'done');
-  const nextPhase = getNextPhase(project.phase);
+  const nextPhase = getNextPhase(project.phase, project.customPhases);
 
   if (allCurrentPhaseTasksDone && criticalGuidelines.length === 0 && nextPhase) {
-    const nextPhaseInfo = PHASES.find((p) => p.id === nextPhase);
+    const nextPhaseInfo = getAllPhases(project.customPhases).find((p) => p.id === nextPhase);
     recs.push({
       id: `rec-advance-${nextPhase}`,
       title: `พร้อมเข้าสู่เฟสถัดไป: ${nextPhaseInfo?.label ?? nextPhase}`,

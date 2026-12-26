@@ -235,13 +235,15 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
     expect(afterEdit.dueDate).toBe('2026-06-01');
   });
 
-  it('supports built-in other phase and user-defined custom phases with safe fallback on delete', async () => {
-    expect(PHASES.some((p) => p.id === 'other')).toBe(true);
+  it('has zero forced built-in phases and supports full user-defined custom phases with safe fallback on delete', async () => {
+    expect(PHASES.length).toBe(0);
 
     const dbPath = createTempDbPath();
     const db = new VoxPilotDatabase(dbPath);
     await db.init();
     const created = createTestProject(db);
+    expect(created.project.customPhases.length).toBe(0);
+    expect(created.project.phase).toBe('');
 
     const customPhase = createCustomPhaseDefinition('Training & Handover', 'อบรมทีมงาน', 'Training');
     db.updateProject({
@@ -250,10 +252,10 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
       customPhases: [customPhase],
     });
 
-    const otherTask = db.createTask({
+    const unassignedTask = db.createTask({
       projectId: created.project.id,
       title: 'งานประสานงานเอกสารทั่วไป',
-      phase: 'other',
+      phase: '',
       priority: 'low',
     });
     const customTask = db.createTask({
@@ -268,9 +270,10 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
     const bundle = db2.getProjectBundle(created.project.id)!;
     expect(bundle.project.phase).toBe(customPhase.id);
     expect(bundle.project.customPhases.length).toBe(1);
-    expect(getAllPhases(bundle.project.customPhases).some((p) => p.id === customPhase.id)).toBe(true);
+    expect(getAllPhases(bundle.project.customPhases).length).toBe(1);
+    expect(getAllPhases(bundle.project.customPhases)[0].id).toBe(customPhase.id);
     expect(getPhaseShortLabel(customPhase.id, bundle.project.customPhases)).toBe('Training');
-    expect(bundle.tasks.find((t) => t.id === otherTask.id)?.phase).toBe('other');
+    expect(bundle.tasks.find((t) => t.id === unassignedTask.id)?.phase).toBe('');
     expect(bundle.tasks.find((t) => t.id === customTask.id)?.phase).toBe(customPhase.id);
 
     db2.updateProject({
@@ -279,8 +282,8 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
     });
     const afterDelete = db2.getProjectBundle(created.project.id)!;
     expect(afterDelete.project.customPhases.length).toBe(0);
-    expect(afterDelete.project.phase).toBe('other');
-    expect(afterDelete.tasks.find((t) => t.id === customTask.id)?.phase).toBe('other');
+    expect(afterDelete.project.phase).toBe('');
+    expect(afterDelete.tasks.find((t) => t.id === customTask.id)?.phase).toBe('');
   });
 
   it('imports multi-sheet Excel (.xlsx) workbooks and extracts structured tasks with start/due dates', async () => {
@@ -333,15 +336,12 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
     await db2.init();
     expect(db2.getSettings().language).toBe('en');
 
-    const enDiscovery = localizePhase(PHASES[0], 'en');
-    expect(enDiscovery.shortLabel).toBe('Initiation');
+    const custom = createCustomPhaseDefinition('Custom QA', 'desc', 'CQA');
+    expect(localizePhase(custom, 'en').shortLabel).toBe('CQA');
     expect(statusLabel('in_progress', 'en')).toBe('In Progress');
     expect(statusLabel('in_progress', 'th')).toBe('กำลังทำ');
     expect(statusLabel('hold', 'en')).toBe('Hold');
     expect(statusLabel('pending', 'en')).toBe('Pending');
-
-    const custom = createCustomPhaseDefinition('Custom QA', 'desc', 'CQA');
-    expect(localizePhase(custom, 'en').shortLabel).toBe('CQA');
   });
 
   it('persists task owner and sub-tasks with per-subtask owners across reloads and legacy DB migration', async () => {

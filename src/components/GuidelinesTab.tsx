@@ -1,6 +1,5 @@
 import React from 'react';
 import { CheckSquare, ShieldAlert, Square } from 'lucide-react';
-import { PHASES } from '@shared/templates';
 import { tr } from '@shared/i18n';
 import type { AppLanguage, GuidelineItem, PhaseDefinition } from '@shared/types';
 
@@ -13,7 +12,7 @@ interface GuidelinesTabProps {
 
 export const GuidelinesTab: React.FC<GuidelinesTabProps> = ({
   lang,
-  phases = PHASES,
+  phases = [],
   guidelines,
   onToggleGuideline,
 }) => {
@@ -122,6 +121,85 @@ export const GuidelinesTab: React.FC<GuidelinesTabProps> = ({
           </section>
         );
       })}
+
+      {/* Unassigned / General Guidelines (shown when custom phases don't cover these items) */}
+      {(() => {
+        const knownPhaseIds = new Set(phases.map((p) => p.id));
+        const generalItems = guidelines.filter((g) => !g.phase || !knownPhaseIds.has(g.phase));
+        if (generalItems.length === 0) return null;
+        return (
+          <section className="soft-card p-5 space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">
+                  {tr(lang, 'เช็คลิสต์คุณภาพทั่วไป (General Checklist)', 'General Quality Checklist')}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {tr(
+                    lang,
+                    'รายการตรวจสอบสำคัญของโปรเจ็ค',
+                    'Essential project quality checkpoints'
+                  )}
+                </p>
+              </div>
+              <span className="rounded-xl bg-[#EEF2FF] px-3 py-1 text-xs font-bold text-[#3B5BDB]">
+                {generalItems.filter((i) => i.isCompleted).length}/{generalItems.length}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {generalItems.map((item) => (
+                <div
+                  key={item.id}
+                  onClick={() => void onToggleGuideline(item.id, !item.isCompleted)}
+                  className={`cursor-pointer rounded-2xl border p-4 transition ${
+                    item.isCompleted
+                      ? 'border-emerald-200 bg-emerald-50/40'
+                      : 'border-slate-100 bg-[#F8FAFF] hover:border-blue-200 hover:bg-white'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 shrink-0">
+                      {item.isCompleted ? (
+                        <CheckSquare className="h-5 w-5 text-emerald-500" />
+                      ) : (
+                        <Square className="h-5 w-5 text-slate-400" />
+                      )}
+                    </div>
+                    <div className="flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-md bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-bold text-[#3B5BDB]">
+                          {item.groupName}
+                        </span>
+                        {item.priority === 'critical' && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600">
+                            <ShieldAlert className="h-3 w-3" />
+                            CRITICAL
+                          </span>
+                        )}
+                        <h4
+                          className={`text-sm font-bold ${
+                            item.isCompleted ? 'text-slate-400 line-through' : 'text-slate-800'
+                          }`}
+                        >
+                          {item.title}
+                        </h4>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">{item.description}</p>
+                      <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs text-amber-800">
+                        <span className="font-bold text-amber-700">
+                          {tr(lang, 'ทำไมจึงสำคัญ: ', 'Why it matters: ')}
+                        </span>
+                        {item.whyItMatters}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
     </div>
   );
 };

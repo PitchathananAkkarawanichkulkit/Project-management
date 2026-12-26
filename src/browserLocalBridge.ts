@@ -316,18 +316,22 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
         const store = loadStore();
         const id = makeId('prj');
         const now = nowIso();
+        const initialPhases = (input.customPhases ?? [])
+          .filter((p) => p && p.id && p.label)
+          .map((p) => ({ ...p, isCustom: true }));
+        const initialPhaseId: ProjectPhase = initialPhases[0]?.id ?? '';
         const project: Project = {
           id,
           name: (input.name ?? '').trim(),
           code: ((input.code ?? '').trim() || 'PRJ-001').toUpperCase(),
           category: input.category || 'general',
-          phase: 'discovery',
+          phase: initialPhaseId,
           status: 'active',
           description: (input.description ?? '').trim(),
           clientName: (input.clientName ?? '').trim(),
           targetGoLive: (input.targetGoLive ?? '').trim(),
           techStack: (input.techStack ?? '').trim(),
-          customPhases: [],
+          customPhases: initialPhases,
           teamMembers: [],
           createdAt: now,
           updatedAt: now,
@@ -342,7 +346,7 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
               projectId: id,
               title: t.title,
               description: t.description,
-              phase: t.phase,
+              phase: initialPhaseId,
               status: 'todo',
               priority: t.priority,
               owner: '',
@@ -374,7 +378,7 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
             store.guidelines.push({
               id: makeId('gdl'),
               projectId: id,
-              phase: g.phase,
+              phase: initialPhaseId,
               groupName: g.groupName,
               title: g.title,
               description: g.description,
@@ -403,11 +407,14 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
           );
           for (const t of store.tasks) {
             if (t.projectId === input.id && removedIds.has(t.phase)) {
-              t.phase = 'other';
+              t.phase = '';
               t.updatedAt = now;
             }
           }
-          if (removedIds.has(nextPhase)) nextPhase = 'other';
+          if (removedIds.has(nextPhase)) nextPhase = nextCustomPhases[0]?.id ?? '';
+          if (!nextPhase && nextCustomPhases.length > 0 && input.phase === undefined) {
+            nextPhase = nextCustomPhases[0].id;
+          }
         }
 
         const updated: Project = {

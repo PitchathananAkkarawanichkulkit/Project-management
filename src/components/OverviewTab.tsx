@@ -91,6 +91,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   onOpenAiTab,
   onOpenAddTask,
   onOpenImportAnalyze,
+  onOpenManagePhases,
   onOpenShareModal,
   onlineCount,
   onExportExcel,
@@ -958,8 +959,22 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             </div>
 
             {phaseSeries.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-400">
-                {tr(lang, 'กดปุ่มตัวกรองด้านบนเพื่อเลือกเฟส', 'Select phases above to view chart')}
+              <div className="py-8 text-center space-y-2.5">
+                <p className="text-xs text-slate-400">
+                  {phases.length === 0
+                    ? tr(lang, 'ยังไม่ได้กำหนดเฟสของโปรเจ็ค', 'No custom phases defined yet')
+                    : tr(lang, 'กดปุ่มตัวกรองด้านบนเพื่อเลือกเฟส', 'Select phases above to view chart')}
+                </p>
+                {phases.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={onOpenManagePhases}
+                    className="theme-btn-primary inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-semibold"
+                  >
+                    <Plus className="h-3 w-3" />
+                    {tr(lang, 'กำหนดเฟสเอง', 'Define Phases')}
+                  </button>
+                )}
               </div>
             ) : chartType === 'bar' ? (
               /* Vertical Pill Bars (Exact match for cyan bars + highlighted golden bar!) */

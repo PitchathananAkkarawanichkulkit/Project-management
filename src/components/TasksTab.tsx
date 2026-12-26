@@ -623,9 +623,11 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         )}
 
         <div className="mt-2 flex flex-wrap items-center gap-1">
-          <span className="rounded-md bg-[#EEF2FA] px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-            {phases.find((p) => p.id === task.phase)?.shortLabel ?? task.phase}
-          </span>
+          {task.phase && (
+            <span className="rounded-md bg-[#EEF2FA] px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+              {phases.find((p) => p.id === task.phase)?.shortLabel ?? task.phase}
+            </span>
+          )}
           {task.owner && (
             <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
               <UserCheck className="h-2.5 w-2.5" />
@@ -1057,6 +1059,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   }}
                   className="w-full min-w-0 rounded-xl border border-slate-200 bg-[#F8FAFF] px-2.5 py-2 text-xs text-slate-700"
                 >
+                  <option value="">{tr(lang, '— ยังไม่ระบุเฟส —', '— No Phase —')}</option>
                   {phases.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.shortLabel}
@@ -1452,6 +1455,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           tasks={filteredTasks}
           highlightedTaskId={highlightedTaskId}
           onEditTask={openEditModal}
+          onOpenManagePhases={onOpenManagePhases}
           onUpdateTask={onUpdateTask}
           onDeleteTask={onDeleteTask}
           onCreateTaskInPhase={async (phase, title) => {
@@ -1473,6 +1477,30 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         />
       ) : viewMode === 'roadmap' ? (
         <div className="space-y-4">
+          {phases.length === 0 && (
+            <div className="soft-card flex flex-wrap items-center justify-between gap-3 p-5">
+              <div>
+                <h3 className="text-sm font-bold text-[#232240]">
+                  {tr(lang, 'ยังไม่ได้กำหนดเฟสสำหรับโปรเจ็คนี้', 'No Custom Phases Defined Yet')}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {tr(
+                    lang,
+                    'สร้างเฟสตามขั้นตอนการทำงานของคุณเพื่อจัดกลุ่มงานในมุมมอง Roadmap',
+                    'Define your own phases to group and organize work on the Roadmap'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenManagePhases}
+                className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {tr(lang, 'กำหนดเฟสเอง', 'Define Phases')}
+              </button>
+            </div>
+          )}
           {phases.filter((p) => phaseFilter === 'all' || p.id === phaseFilter).map((phase) => {
             const pTasks = filteredTasks.filter((t) => t.phase === phase.id);
             const doneCount = pTasks.filter((t) => t.status === 'done').length;
@@ -1530,6 +1558,37 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               </div>
             );
           })}
+          {phaseFilter === 'all' &&
+            (() => {
+              const knownIds = new Set(phases.map((p) => p.id));
+              const unassigned = filteredTasks.filter((t) => !t.phase || !knownIds.has(t.phase));
+              if (unassigned.length === 0) return null;
+              const doneCount = unassigned.filter((t) => t.status === 'done').length;
+              return (
+                <div className="soft-card p-4">
+                  <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#1B223C]">
+                        {tr(lang, 'ยังไม่ระบุเฟส (Unassigned)', 'Unassigned Phase')}
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        {tr(
+                          lang,
+                          'งานที่ยังไม่ได้กำหนดเฟส — สามารถลากไปวางบนเฟสที่สร้างเองได้',
+                          'Tasks not yet assigned to a phase'
+                        )}
+                      </p>
+                    </div>
+                    <span className="rounded-xl bg-[#EEF2FF] px-3 py-1 text-xs font-bold text-[#4258E8]">
+                      {tr(lang, `เสร็จ ${doneCount}/${unassigned.length}`, `Done ${doneCount}/${unassigned.length}`)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                    {unassigned.map(renderTaskCard)}
+                  </div>
+                </div>
+              );
+            })()}
         </div>
       ) : viewMode === 'gantt' ? (
         <GanttChart
@@ -1704,11 +1763,15 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       }}
                       className="w-full min-w-0 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
                     >
+                      <option value="">{tr(lang, '— ยังไม่ระบุเฟส —', '— No Phase —')}</option>
                       {phases.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.shortLabel}
                         </option>
                       ))}
+                      {editForm.phase && !phases.some((p) => p.id === editForm.phase) && (
+                        <option value={editForm.phase}>{editForm.phase}</option>
+                      )}
                       <option value={ADD_CUSTOM_PHASE_VALUE}>
                         {tr(lang, '+ เพิ่มเฟสใหม่...', '+ Add custom phase...')}
                       </option>

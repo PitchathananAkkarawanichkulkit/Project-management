@@ -453,21 +453,27 @@ export class VoxPilotDatabase {
   createProject(input: CreateProjectInput): ProjectDetailBundle {
     const id = makeId('prj');
     const now = nowIso();
+    const initialPhases: PhaseDefinition[] = (input.customPhases ?? [])
+      .filter((p) => p && p.id && p.label)
+      .map((p) => ({ ...p, isCustom: true }));
+    const initialPhaseId: ProjectPhase = initialPhases[0]?.id ?? '';
     this.run(
       `INSERT INTO projects (
         id, name, code, category, phase, status, description, client_name,
         target_go_live, tech_stack, sip_carrier, ai_voice_provider, sms_gateway,
-        created_at, updated_at
-      ) VALUES (?, ?, ?, ?, 'discovery', 'active', ?, ?, ?, ?, '', '', '', ?, ?)`,
+        custom_phases_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, '', '', '', ?, ?, ?)`,
       [
         id,
         (input.name ?? '').trim(),
         ((input.code ?? '').trim() || 'PRJ-001').toUpperCase(),
         input.category || 'general',
+        initialPhaseId,
         (input.description ?? '').trim(),
         (input.clientName ?? '').trim(),
         (input.targetGoLive ?? '').trim(),
         (input.techStack ?? '').trim(),
+        JSON.stringify(initialPhases),
         now,
         now,
       ]
@@ -485,7 +491,7 @@ export class VoxPilotDatabase {
             id,
             task.title,
             task.description,
-            task.phase,
+            initialPhaseId,
             task.priority,
             JSON.stringify(task.tags),
             now,
@@ -502,7 +508,7 @@ export class VoxPilotDatabase {
           [
             makeId('gdl'),
             id,
-            guide.phase,
+            initialPhaseId,
             guide.groupName,
             guide.title,
             guide.description,
@@ -543,7 +549,8 @@ export class VoxPilotDatabase {
     const nextCustomPhases = input.customPhases ?? existing.customPhases;
     const nextTeamMembers = input.teamMembers ?? existing.teamMembers;
 
-    // If any custom phase was deleted, safely move affected tasks (and project phase) to 'other'
+    // If any custom phase was deleted, safely move affected tasks to unassigned ('')
+    // and move project.phase to the first remaining custom phase (or '')
     let nextProjectPhase = input.phase ?? existing.phase;
     if (input.customPhases !== undefined) {
       const nextIds = new Set(nextCustomPhases.map((p) => p.id));
@@ -552,12 +559,15 @@ export class VoxPilotDatabase {
         .filter((pid) => !nextIds.has(pid));
       for (const removedId of removedIds) {
         this.run(
-          "UPDATE tasks SET phase = 'other', updated_at = ? WHERE project_id = ? AND phase = ?",
+          "UPDATE tasks SET phase = '', updated_at = ? WHERE project_id = ? AND phase = ?",
           [now, input.id, removedId]
         );
         if (nextProjectPhase === removedId) {
-          nextProjectPhase = 'other';
+          nextProjectPhase = nextCustomPhases[0]?.id ?? '';
         }
+      }
+      if (!nextProjectPhase && nextCustomPhases.length > 0 && input.phase === undefined) {
+        nextProjectPhase = nextCustomPhases[0].id;
       }
     }
 

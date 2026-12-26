@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  Check,
   Database,
   Download,
+  Edit2,
   FileUp,
   Globe,
   KeyRound,
@@ -14,8 +18,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { PHASES, PROJECT_CATEGORIES } from '@shared/templates';
-import { localizeCategory, localizePhase, tr } from '@shared/i18n';
+import { createCustomPhaseDefinition, PROJECT_CATEGORIES } from '@shared/templates';
+import { localizeCategory, tr } from '@shared/i18n';
 import { discoverLiveGeminiModels, normalizeGeminiModel } from '../../electron/ai';
 import type {
   AiProvider,
@@ -59,6 +63,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   });
   const [submitting, setSubmitting] = useState(false);
   const [importingDoc, setImportingDoc] = useState(false);
+  const [initialPhasesText, setInitialPhasesText] = useState('');
   const [bootstrapData, setBootstrapData] = useState<{
     files: ImportedFilePayload[];
     plan: DocumentAnalysisPlan;
@@ -92,7 +97,18 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
     if (!form.name.trim()) return;
     setSubmitting(true);
     try {
-      await onCreate(form, bootstrapData ?? undefined);
+      const parsedPhases = initialPhasesText
+        .split(/[,;\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((name) => createCustomPhaseDefinition(name));
+      await onCreate(
+        {
+          ...form,
+          customPhases: parsedPhases,
+        },
+        bootstrapData ?? undefined
+      );
       onClose();
     } finally {
       setSubmitting(false);
@@ -229,6 +245,25 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 value={form.targetGoLive}
                 onChange={(e) => setForm({ ...form, targetGoLive: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block font-semibold text-slate-600">
+                {tr(
+                  lang,
+                  'กำหนดเฟสของโปรเจ็คเอง (ไม่บังคับ — คั่นด้วยจุลภาค)',
+                  'Custom Project Phases (optional — comma separated)'
+                )}
+              </label>
+              <input
+                value={initialPhasesText}
+                onChange={(e) => setInitialPhasesText(e.target.value)}
+                placeholder={tr(
+                  lang,
+                  'เช่น วิเคราะห์, ออกแบบ, พัฒนา, ทดสอบ, ส่งมอบ (หรือเว้นว่างเพื่อเพิ่มภายหลัง)',
+                  'e.g. Analysis, Design, Build, QA, Launch (or leave blank to add later)'
+                )}
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800 focus:border-[#4361EE] focus:bg-white focus:outline-none"
               />
             </div>
             <div className="sm:col-span-2">
@@ -771,6 +806,7 @@ interface ManagePhasesModalProps {
   customPhases: PhaseDefinition[];
   onClose: () => void;
   onAddPhase: (name: string, description?: string, shortLabel?: string) => Promise<PhaseDefinition>;
+  onUpdatePhases?: (nextPhases: PhaseDefinition[]) => Promise<void>;
   onDeletePhase: (phaseId: string) => Promise<void>;
 }
 
@@ -779,12 +815,19 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
   customPhases,
   onClose,
   onAddPhase,
+  onUpdatePhases,
   onDeletePhase,
 }) => {
   const [name, setName] = useState('');
   const [shortLabel, setShortLabel] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Inline edit state for existing phases
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editShort, setEditShort] = useState('');
+  const [editDesc, setEditDesc] = useState('');
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -800,23 +843,56 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
     }
   };
 
+  const startEdit = (ph: PhaseDefinition) => {
+    setEditingId(ph.id);
+    setEditLabel(ph.label);
+    setEditShort(ph.shortLabel);
+    setEditDesc(ph.description || '');
+  };
+
+  const saveEdit = async () => {
+    if (!editingId || !editLabel.trim() || !onUpdatePhases) return;
+    const next = customPhases.map((p) =>
+      p.id === editingId
+        ? {
+            ...p,
+            label: editLabel.trim(),
+            shortLabel: editShort.trim() || editLabel.trim(),
+            description: editDesc.trim(),
+          }
+        : p
+    );
+    await onUpdatePhases(next);
+    setEditingId(null);
+  };
+
+  const movePhase = async (index: number, delta: -1 | 1) => {
+    if (!onUpdatePhases) return;
+    const targetIdx = index + delta;
+    if (targetIdx < 0 || targetIdx >= customPhases.length) return;
+    const next = [...customPhases];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIdx, 0, moved);
+    await onUpdatePhases(next);
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
       <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#3B5BDB]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--theme-panel)] text-[var(--theme-sidebar)]">
               <Layers className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232B42]">
-                {tr(lang, 'จัดการเฟสโปรเจ็ค (Phases)', 'Manage Project Phases')}
+              <h2 className="text-base font-bold text-[#232240]">
+                {tr(lang, 'กำหนดเฟสโปรเจ็ค (Custom Phases)', 'Manage Project Phases')}
               </h2>
               <p className="text-xs text-slate-400">
                 {tr(
                   lang,
-                  'เพิ่มเฟสใหม่ตามกระบวนการทำงานของคุณ เพื่อใช้จัดหมวดหมู่ Task และ Gantt Chart',
-                  'Create custom phases to organize tasks across Kanban, Roadmap, and Gantt Chart'
+                  'สร้าง แก้ไข จัดเรียงลำดับ หรือลบเฟสได้เองอย่างอิสระตามกระบวนการทำงานของคุณ',
+                  'Create, rename, reorder, or remove your own phases freely for every view'
                 )}
               </p>
             </div>
@@ -829,133 +905,220 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
           </button>
         </div>
 
-        {/* Add New Custom Phase Form */}
+        {/* Add New Phase Form */}
         <form
           onSubmit={(e) => void handleAdd(e)}
-          className="mb-5 space-y-3 rounded-2xl border border-blue-100 bg-[#F4F7FE] p-4 text-xs"
+          className="mb-5 space-y-3 rounded-2xl border border-[#E6E2F5] bg-[var(--theme-panel)]/70 p-4 text-xs"
         >
-          <div className="font-bold text-[#3B5BDB]">+ เพิ่มเฟสใหม่</div>
+          <div className="font-bold text-[var(--theme-sidebar)]">
+            {tr(lang, '+ เพิ่มเฟสใหม่', '+ Add New Phase')}
+          </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="sm:col-span-2">
-              <label className="mb-1 block font-semibold text-slate-600">ชื่อเฟส *</label>
+              <label className="mb-1 block font-semibold text-slate-600">
+                {tr(lang, 'ชื่อเฟส *', 'Phase Name *')}
+              </label>
               <input
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="เช่น จัดซื้ออุปกรณ์, Training & Handover, Billing"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#4361EE] focus:outline-none"
+                placeholder={tr(
+                  lang,
+                  'เช่น วิเคราะห์งาน, ออกแบบ, จัดซื้อ, ส่งมอบ',
+                  'e.g. Research, Design, Build, Delivery'
+                )}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[var(--theme-sidebar)] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block font-semibold text-slate-600">ชื่อย่อ (แสดงบนป้าย)</label>
+              <label className="mb-1 block font-semibold text-slate-600">
+                {tr(lang, 'ชื่อย่อ (แสดงบนป้าย)', 'Short Label')}
+              </label>
               <input
                 value={shortLabel}
                 onChange={(e) => setShortLabel(e.target.value)}
-                placeholder="เช่น Training"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#4361EE] focus:outline-none"
+                placeholder={tr(lang, 'เช่น ออกแบบ', 'e.g. Design')}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[var(--theme-sidebar)] focus:outline-none"
               />
             </div>
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-slate-600">คำอธิบาย (ไม่บังคับ)</label>
+            <label className="mb-1 block font-semibold text-slate-600">
+              {tr(lang, 'คำอธิบาย (ไม่บังคับ)', 'Description (optional)')}
+            </label>
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="อธิบายขอบเขตงานในเฟสนี้สั้นๆ..."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[#4361EE] focus:outline-none"
+              placeholder={tr(lang, 'อธิบายขอบเขตงานในเฟสนี้สั้นๆ...', 'Short description for this phase...')}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-[var(--theme-sidebar)] focus:outline-none"
             />
           </div>
           <div className="flex justify-end">
             <button
               type="submit"
               disabled={saving || !name.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#4361EE] px-4 py-2 font-semibold text-white hover:bg-[#3451D1] disabled:opacity-40"
+              className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-semibold disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
-              {saving ? 'กำลังบันทึก...' : 'เพิ่มเฟสนี้'}
+              {saving
+                ? tr(lang, 'กำลังบันทึก...', 'Saving...')
+                : tr(lang, 'เพิ่มเฟสนี้', 'Add Phase')}
             </button>
           </div>
         </form>
 
-        {/* Custom Phases List */}
+        {/* User-Defined Phases List (Editable, Reorderable, Deletable) */}
         <div className="space-y-2 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-700">
-              เฟสที่เพิ่มเอง ({customPhases.length})
+            <span className="font-bold text-[#232240]">
+              {tr(lang, `เฟสของโปรเจ็คนี้ (${customPhases.length})`, `Project Phases (${customPhases.length})`)}
             </span>
             {customPhases.length > 0 && (
               <span className="text-[11px] text-slate-400">
-                หากลบเฟส งานในเฟสนั้นจะย้ายไปที่ &quot;อื่นๆ&quot;
+                {tr(
+                  lang,
+                  'หากลบเฟส งานในเฟสนั้นจะย้ายเป็น "ยังไม่ระบุเฟส"',
+                  'Deleted phase tasks become "Unassigned"'
+                )}
               </span>
             )}
           </div>
 
           {customPhases.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-[#F8FAFF] p-3.5 text-center text-slate-400">
-              ยังไม่มีเฟสที่เพิ่มเอง สามารถสร้างจากฟอร์มด้านบนได้เลย
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-[#FAF9FF] p-5 text-center text-slate-400">
+              {tr(
+                lang,
+                'ยังไม่ได้กำหนดเฟสสำหรับโปรเจ็คนี้ — สามารถเพิ่มเฟสแรกของคุณจากฟอร์มด้านบนได้เลย',
+                'No phases defined yet — create your first custom phase above.'
+              )}
             </div>
           ) : (
-            <div className="space-y-1.5">
-              {customPhases.map((ph) => (
-                <div
-                  key={ph.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#F8FAFF] px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate font-bold text-slate-800">{ph.label}</span>
-                      <span className="rounded-md bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-semibold text-[#3B5BDB]">
-                        {ph.shortLabel}
-                      </span>
-                    </div>
-                    {ph.description && (
-                      <div className="mt-0.5 truncate text-[11px] text-slate-500">
-                        {ph.description}
+            <div className="space-y-2">
+              {customPhases.map((ph, idx) => {
+                const isEditing = editingId === ph.id;
+                return (
+                  <div
+                    key={ph.id}
+                    className="rounded-2xl border border-[#ECEAF6] bg-[#FAF9FF] px-3.5 py-2.5"
+                  >
+                    {isEditing ? (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <input
+                            autoFocus
+                            value={editLabel}
+                            onChange={(e) => setEditLabel(e.target.value)}
+                            placeholder={tr(lang, 'ชื่อเฟส', 'Phase name')}
+                            className="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-sidebar)] focus:outline-none"
+                          />
+                          <input
+                            value={editShort}
+                            onChange={(e) => setEditShort(e.target.value)}
+                            placeholder={tr(lang, 'ชื่อย่อ', 'Short label')}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-sidebar)] focus:outline-none"
+                          />
+                        </div>
+                        <input
+                          value={editDesc}
+                          onChange={(e) => setEditDesc(e.target.value)}
+                          placeholder={tr(lang, 'คำอธิบาย', 'Description')}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-sidebar)] focus:outline-none"
+                        />
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-50"
+                          >
+                            {tr(lang, 'ยกเลิก', 'Cancel')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editLabel.trim()}
+                            onClick={() => void saveEdit()}
+                            className="theme-btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-semibold disabled:opacity-40"
+                          >
+                            <Check className="h-3 w-3" />
+                            {tr(lang, 'บันทึก', 'Save')}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-slate-500 border border-[#ECEAF6]">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate font-bold text-[#232240]">{ph.label}</span>
+                              <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-sidebar)] border border-[#E6E2F5]">
+                                {ph.shortLabel}
+                              </span>
+                            </div>
+                            {ph.description && (
+                              <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                                {ph.description}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {onUpdatePhases && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => void movePhase(idx, -1)}
+                                title={tr(lang, 'เลื่อนขึ้น', 'Move up')}
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[#232240] disabled:opacity-25 transition"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === customPhases.length - 1}
+                                onClick={() => void movePhase(idx, 1)}
+                                title={tr(lang, 'เลื่อนลง', 'Move down')}
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[#232240] disabled:opacity-25 transition"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startEdit(ph)}
+                                title={tr(lang, 'แก้ไขชื่อเฟส', 'Edit phase')}
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[var(--theme-sidebar)] transition"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void onDeletePhase(ph.id)}
+                            title={tr(lang, 'ลบเฟสนี้', 'Delete phase')}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 transition"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void onDeletePhase(ph.id)}
-                    title="ลบเฟสนี้"
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 transition"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </div>
-
-        {/* Built-in Phases Reference */}
-        <div className="mt-5 border-t border-slate-100 pt-4 text-xs">
-          <div className="mb-2 font-bold text-slate-500">
-            {tr(lang, `เฟสมาตรฐานของระบบ (${PHASES.length})`, `Built-in Phases (${PHASES.length})`)}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {PHASES.map((rawPh) => {
-              const ph = localizePhase(rawPh, lang);
-              return (
-                <span
-                  key={ph.id}
-                  title={ph.description}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600"
-                >
-                  {ph.label}
-                </span>
-              );
-            })}
-          </div>
         </div>
 
         <div className="mt-5 flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            className="rounded-full border border-slate-200 px-5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
           >
-            ปิด
+            {tr(lang, 'ปิด', 'Close')}
           </button>
         </div>
       </div>

@@ -130,7 +130,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                       {cat?.badge ?? p.category}
                     </span>
                     <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-[#3B5BDB]">
-                      {phase?.shortLabel ?? p.phase}
+                      {phase?.shortLabel ?? (p.phase || tr(lang, 'ยังไม่กำหนดเฟส', 'No Phase'))}
                     </span>
                   </div>
                   <h3 className="mt-1.5 text-sm font-bold text-slate-800">{p.name}</h3>

@@ -87,6 +87,7 @@ interface TaskTableViewProps {
   highlightedTaskId?: string | null;
   onEditTask: (task: Task) => void;
   onCreateTaskInPhase?: (phase: ProjectPhase, title: string) => Promise<void>;
+  onOpenManagePhases?: () => void;
   onUpdateTask: (input: UpdateTaskInput) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
 }
@@ -100,6 +101,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   highlightedTaskId,
   onEditTask,
   onCreateTaskInPhase,
+  onOpenManagePhases,
   onUpdateTask,
   onDeleteTask,
 }) => {
@@ -340,11 +342,15 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 }
                 className="max-w-[130px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:border-[var(--theme-sidebar)] focus:outline-none"
               >
+                <option value="">{tr(lang, 'ยังไม่ระบุเฟส', 'No Phase')}</option>
                 {phases.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.shortLabel}
                   </option>
                 ))}
+                {task.phase && !phases.some((p) => p.id === task.phase) && (
+                  <option value={task.phase}>{task.phase}</option>
+                )}
               </select>
             </td>
           )}
@@ -691,6 +697,139 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                   </React.Fragment>
                 );
               })}
+
+              {/* Unassigned / General Tasks Section (shown when tasks have no matching custom phase or when 0 phases defined) */}
+              {(() => {
+                const knownIds = new Set(phases.map((p) => p.id));
+                const unassignedTasks = sortTaskList(
+                  tasks.filter((t) => !t.phase || !knownIds.has(t.phase))
+                );
+                if (unassignedTasks.length === 0 && phases.length > 0) return null;
+                const doneCount = unassignedTasks.filter((t) => t.status === 'done').length;
+                const isCollapsed = Boolean(collapsedSections['__unassigned__']);
+                const isOver = dragOverPhase === '';
+                const draft = inlineDrafts[''] ?? '';
+
+                return (
+                  <React.Fragment>
+                    <tr
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverPhase !== '') setDragOverPhase('');
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          setDragOverPhase((prev) => (prev === '' ? null : prev));
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const taskId = e.dataTransfer.getData('text/plain') || draggingId;
+                        setDragOverPhase(null);
+                        setDraggingId(null);
+                        if (!taskId) return;
+                        const dragged = tasks.find((t) => t.id === taskId);
+                        if (dragged && dragged.phase !== '') {
+                          void onUpdateTask({ id: taskId, phase: '' });
+                        }
+                      }}
+                      className={`border-y border-[#ECEAF6] transition ${
+                        isOver
+                          ? 'bg-[var(--theme-panel)] ring-2 ring-inset ring-[var(--theme-sidebar)]'
+                          : 'bg-[#F8F7FC]'
+                      }`}
+                    >
+                      <td colSpan={7} className="px-3 py-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCollapsedSections((prev) => ({
+                                ...prev,
+                                __unassigned__: !prev.__unassigned__,
+                              }))
+                            }
+                            className="inline-flex items-center gap-2 text-left text-xs font-bold text-[#232240] hover:text-[var(--theme-sidebar)]"
+                          >
+                            {isCollapsed ? (
+                              <ChevronRight className="h-4 w-4 text-slate-400" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4 text-slate-400" />
+                            )}
+                            <span>
+                              {phases.length === 0
+                                ? tr(lang, 'รายการงานทั้งหมด (ยังไม่ได้กำหนดเฟส)', 'All Tasks (No Phases Defined)')
+                                : tr(lang, 'ยังไม่ระบุเฟส (Unassigned)', 'Unassigned Phase')}
+                            </span>
+                            <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-500 border border-[#ECEAF6]">
+                              {doneCount}/{unassignedTasks.length}
+                            </span>
+                          </button>
+
+                          {phases.length === 0 && onOpenManagePhases && (
+                            <button
+                              type="button"
+                              onClick={onOpenManagePhases}
+                              className="theme-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
+                            >
+                              <Plus className="h-3 w-3" />
+                              {tr(lang, 'กำหนดเฟสเอง', 'Define Phases')}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+
+                    {!isCollapsed && (
+                      <>
+                        {unassignedTasks.map(renderTaskRow)}
+                        {onCreateTaskInPhase && (
+                          <tr className="border-b border-[#F2F0FA] bg-white hover:bg-[#FCFBFF]">
+                            <td colSpan={7} className="px-3 py-1.5 pl-12">
+                              <div className="flex items-center gap-2">
+                                <Plus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                <input
+                                  value={draft}
+                                  disabled={savingSection === ''}
+                                  onChange={(e) =>
+                                    setInlineDrafts((prev) => ({
+                                      ...prev,
+                                      '': e.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      void handleInlineAdd('');
+                                    }
+                                  }}
+                                  placeholder={tr(
+                                    lang,
+                                    'พิมพ์ชื่องานใหม่แล้วกด Enter...',
+                                    'Add task + Enter...'
+                                  )}
+                                  className="w-full max-w-md bg-transparent py-1 text-xs text-[#232240] placeholder:text-slate-400 focus:outline-none"
+                                />
+                                {draft.trim() && (
+                                  <button
+                                    type="button"
+                                    disabled={savingSection === ''}
+                                    onClick={() => void handleInlineAdd('')}
+                                    className="theme-btn-primary rounded-full px-3 py-1 text-[10.5px] font-semibold"
+                                  >
+                                    {tr(lang, 'เพิ่ม', 'Add')}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </>
+                    )}
+                  </React.Fragment>
+                );
+              })()}
             </tbody>
           ) : (
             <tbody className="divide-y divide-slate-100">
@@ -991,9 +1130,11 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
               >
                 <span className={`h-2 w-2 rounded-full ${STATUS_BAR_DOT[task.status]}`} />
                 <span className="max-w-[240px] truncate">{task.title}</span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
-                  {phases.find((p) => p.id === task.phase)?.shortLabel ?? task.phase}
-                </span>
+                {task.phase && (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                    {phases.find((p) => p.id === task.phase)?.shortLabel ?? task.phase}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -1245,9 +1386,11 @@ export const TaskWorkloadView: React.FC<TaskWorkloadViewProps> = ({
                           </span>
                         </div>
                         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-slate-400">
-                          <span>
-                            {phases.find((p) => p.id === task.phase)?.shortLabel ?? task.phase}
-                          </span>
+                          {task.phase && (
+                            <span>
+                              {phases.find((p) => p.id === task.phase)?.shortLabel ?? task.phase}
+                            </span>
+                          )}
                           {task.dueDate && (
                             <span className={isOverdue ? 'font-bold text-[#EC2873]' : ''}>
                               <Clock className="mr-0.5 inline h-2.5 w-2.5" />
@@ -1448,9 +1591,11 @@ export const TaskPriorityMatrixView: React.FC<TaskPriorityMatrixViewProps> = ({
                           {task.title}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
-                          <span className="rounded bg-[#EEF2FA] px-1.5 py-0.5 text-[10px]">
-                            {phases.find((p) => p.id === task.phase)?.shortLabel ?? task.phase}
-                          </span>
+                          {task.phase && (
+                            <span className="rounded bg-[#EEF2FA] px-1.5 py-0.5 text-[10px]">
+                              {phases.find((p) => p.id === task.phase)?.shortLabel ?? task.phase}
+                            </span>
+                          )}
                           {task.owner && (
                             <span className="inline-flex items-center gap-0.5 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
                               <UserCheck className="h-2.5 w-2.5" />

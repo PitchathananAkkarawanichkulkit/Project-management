@@ -6,64 +6,26 @@ import type {
   TaskPriority,
 } from './types';
 
-export const PHASES: PhaseDefinition[] = [
-  {
-    id: 'discovery',
-    label: '1. ริเริ่มและเก็บความต้องการ (Initiation)',
-    shortLabel: 'ริเริ่ม',
-    description: 'กำหนดเป้าหมาย ขอบเขตงาน ผู้เกี่ยวข้อง (Stakeholders) งบประมาณ และตัวชี้วัดความสำเร็จ',
-  },
-  {
-    id: 'architecture',
-    label: '2. วางแผนและออกแบบ (Planning)',
-    shortLabel: 'วางแผน',
-    description: 'วางแผนดำเนินงาน แบ่งงาน (WBS) กำหนดไทม์ไลน์ ทรัพยากร และประเมินความเสี่ยง',
-  },
-  {
-    id: 'provisioning',
-    label: '3. เตรียมความพร้อม (Preparation)',
-    shortLabel: 'เตรียมงาน',
-    description: 'จัดหาทรัพยากร อุปกรณ์ ทีมงาน อนุมัติเอกสาร และเตรียมสภาพแวดล้อมก่อนลงมือจริง',
-  },
-  {
-    id: 'integration',
-    label: '4. ดำเนินงานหลัก (Execution)',
-    shortLabel: 'ดำเนินงาน',
-    description: 'ลงมือปฏิบัติงานหลักตามแผน ประสานงานทีม ติดตามความคืบหน้า และแก้ไขปัญหาหน้างาน',
-  },
-  {
-    id: 'testing',
-    label: '5. ตรวจสอบและส่งมอบ (Review & QA)',
-    shortLabel: 'ตรวจสอบ',
-    description: 'ตรวจสอบคุณภาพผลงาน ทดสอบให้ครบตามเกณฑ์รับมอบ และปรับแก้ตามข้อเสนอแนะ',
-  },
-  {
-    id: 'golive',
-    label: '6. ปิดโปรเจ็คและติดตามผล (Launch & Close)',
-    shortLabel: 'ปิดงาน',
-    description: 'ส่งมอบผลงานจริง สรุปผลโครงการ ส่งต่อคู่มือ และทบทวนบทเรียนหลังปิดงาน',
-  },
-  {
-    id: 'other',
-    label: '7. อื่นๆ (Other)',
-    shortLabel: 'อื่นๆ',
-    description: 'งานทั่วไป ประสานงาน ธุรการ หรือขั้นตอนเพิ่มเติมที่อยู่นอกเหนือเฟสหลัก',
-  },
-];
+// No forced built-in phases — users define, rename, reorder, and delete their own phases per project.
+export const PHASES: PhaseDefinition[] = [];
 
 export function getAllPhases(customPhases?: PhaseDefinition[]): PhaseDefinition[] {
-  if (!customPhases || customPhases.length === 0) return PHASES;
-  const builtInIds = new Set(PHASES.map((p) => p.id));
-  const extras = customPhases
-    .filter((p) => p && p.id && !builtInIds.has(p.id))
-    .map((p) => ({ ...p, isCustom: true }));
-  return [...PHASES, ...extras];
+  if (!customPhases || customPhases.length === 0) return [];
+  const seen = new Set<string>();
+  const result: PhaseDefinition[] = [];
+  for (const p of customPhases) {
+    if (!p || !p.id || seen.has(p.id)) continue;
+    seen.add(p.id);
+    result.push({ ...p, isCustom: true });
+  }
+  return result;
 }
 
 export function findPhaseInfo(
   phaseId: ProjectPhase,
   customPhases?: PhaseDefinition[]
 ): PhaseDefinition | undefined {
+  if (!phaseId) return undefined;
   return getAllPhases(customPhases).find((p) => p.id === phaseId);
 }
 
@@ -71,6 +33,7 @@ export function getPhaseLabel(
   phaseId: ProjectPhase,
   customPhases?: PhaseDefinition[]
 ): string {
+  if (!phaseId) return 'ยังไม่ระบุเฟส';
   return findPhaseInfo(phaseId, customPhases)?.label ?? phaseId;
 }
 
@@ -78,6 +41,7 @@ export function getPhaseShortLabel(
   phaseId: ProjectPhase,
   customPhases?: PhaseDefinition[]
 ): string {
+  if (!phaseId) return 'ยังไม่ระบุเฟส';
   return findPhaseInfo(phaseId, customPhases)?.shortLabel ?? phaseId;
 }
 

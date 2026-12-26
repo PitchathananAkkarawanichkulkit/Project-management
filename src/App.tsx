@@ -352,6 +352,15 @@ export function App() {
     return created;
   };
 
+  const handleSaveCustomPhases = async (nextPhases: PhaseDefinition[]) => {
+    if (!bundle) return;
+    await handleUpdateProject({
+      id: bundle.project.id,
+      customPhases: nextPhases,
+    });
+    flashToast(tr(lang, 'อัปเดตรายการเฟสเรียบร้อยแล้ว', 'Project phases updated'));
+  };
+
   const handleDeleteCustomPhase = async (phaseId: string) => {
     if (!bundle) return;
     const target = bundle.project.customPhases.find((p) => p.id === phaseId);
@@ -361,7 +370,13 @@ export function App() {
       customPhases: nextCustomPhases,
     });
     if (target) {
-      flashToast(`ลบเฟส "${target.shortLabel}" แล้ว (งานในเฟสถูกย้ายไปที่ "อื่นๆ")`);
+      flashToast(
+        tr(
+          lang,
+          `ลบเฟส "${target.shortLabel}" แล้ว (งานในเฟสถูกย้ายเป็น "ยังไม่ระบุเฟส")`,
+          `Deleted phase "${target.shortLabel}" (tasks moved to Unassigned)`
+        )
+      );
     }
   };
 
@@ -1475,6 +1490,7 @@ export function App() {
           customPhases={bundle.project.customPhases}
           onClose={() => setShowManagePhasesModal(false)}
           onAddPhase={handleAddCustomPhase}
+          onUpdatePhases={handleSaveCustomPhases}
           onDeletePhase={handleDeleteCustomPhase}
         />
       )}

@@ -231,6 +231,7 @@ export interface CreateProjectInput {
   targetGoLive: string;
   techStack: string;
   applyTemplate: boolean;
+  customPhases?: PhaseDefinition[];
 }
 
 export interface UpdateProjectInput {
