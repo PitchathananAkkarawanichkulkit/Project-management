@@ -1682,6 +1682,7 @@ export function App() {
             <PortfolioTab
               lang={lang}
               projects={projects}
+              allTasks={allTasks}
               activeProjectId={selectedProjectId}
               onSelectProject={(id) => handleSelectProject(id, true)}
               onCreateNew={() => setShowCreateModal(true)}

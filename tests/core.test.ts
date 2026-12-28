@@ -19,6 +19,10 @@ import {
   buildProjectIcs,
   formatWebhookPayload,
 } from '../shared/integrations';
+import {
+  buildExecutiveReportHtml,
+  computeExecutivePortfolioSummary,
+} from '../shared/executiveReport';
 import { localizePhase, statusLabel } from '../shared/i18n';
 import { startWebServer } from '../server/index';
 
@@ -764,5 +768,79 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
     expect(teamsPayload['@type']).toBe('MessageCard');
     const slackPayload = formatWebhookPayload('slack', 'Status Update', digest);
     expect(String(slackPayload.text)).toContain('Status Update');
+  });
+
+  it('computes cross-project Executive Portfolio Summary (time, budget rollup, team workload, and printable HTML)', async () => {
+    const dbPath = createTempDbPath();
+    const db = new VoxPilotDatabase(dbPath);
+    await db.init();
+
+    const p1 = db.createProject({
+      name: 'Alpha Expansion',
+      code: 'ALP-01',
+      category: 'business',
+      description: '',
+      clientName: 'Client A',
+      targetGoLive: '2027-06-01',
+      techStack: '',
+      applyTemplate: false,
+      customFields: [{ id: 'cf_b1', name: 'งบประมาณ', type: 'number', unit: 'บาท' }],
+    });
+    const p2 = db.createProject({
+      name: 'Beta App',
+      code: 'BET-02',
+      category: 'software',
+      description: '',
+      clientName: 'Client B',
+      targetGoLive: '2027-07-01',
+      techStack: '',
+      applyTemplate: false,
+      customFields: [{ id: 'cf_b2', name: 'งบประมาณ', type: 'number', unit: 'บาท' }],
+    });
+
+    db.createTask({
+      projectId: p1.project.id,
+      title: 'Alpha Kickoff',
+      phase: '',
+      status: 'done',
+      priority: 'high',
+      owner: 'Nida',
+      isMilestone: true,
+      estimatedHours: 5,
+      loggedMinutes: 240,
+      customFields: { cf_b1: '50000' },
+    });
+    db.createTask({
+      projectId: p2.project.id,
+      title: 'Beta Approval',
+      phase: '',
+      status: 'in_progress',
+      priority: 'critical',
+      owner: 'Nida',
+      approvalStatus: 'pending',
+      estimatedHours: 10,
+      loggedMinutes: 180,
+      customFields: { cf_b2: '75000' },
+    });
+
+    const summary = computeExecutivePortfolioSummary(db.listProjects(), db.listAllTasks());
+    expect(summary.totalProjects).toBe(2);
+    expect(summary.totalTasks).toBe(2);
+    expect(summary.doneTasks).toBe(1);
+    expect(summary.overallProgressPct).toBe(50);
+    expect(summary.totalEstimatedHours).toBe(15);
+    expect(summary.totalLoggedHours).toBe(7);
+    expect(summary.totalPendingApprovals).toBe(1);
+    expect(summary.doneMilestones).toBe(1);
+    expect(summary.customFieldTotals.length).toBe(1);
+    expect(summary.customFieldTotals[0].total).toBe(125000);
+    expect(summary.teamWorkload.length).toBe(1);
+    expect(summary.teamWorkload[0].person).toBe('Nida');
+    expect(summary.teamWorkload[0].projectCodes.sort()).toEqual(['ALP-01', 'BET-02']);
+
+    const html = buildExecutiveReportHtml(summary, 'th');
+    expect(html).toContain('Alpha Expansion');
+    expect(html).toContain('125,000');
+    expect(html).toContain('Nida');
   });
 });
