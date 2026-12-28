@@ -102,6 +102,22 @@ export interface TaskAttachment {
 
 export type WebhookPlatform = 'teams' | 'slack' | 'discord' | 'generic';
 
+export type UserRole = 'admin' | 'member' | 'viewer';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  createdAt: string;
+}
+
+export interface AuthStatus {
+  user: AuthUser | null;
+  hasUsers: boolean;
+  dbEngine: 'mssql' | 'sqlite' | 'browser';
+}
+
 export type CustomFieldType = 'text' | 'number' | 'select';
 
 export interface CustomFieldDefinition {

@@ -1078,5 +1078,18 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
         }
       },
     },
+
+    auth: {
+      getStatus: async () => ({
+        user: null,
+        hasUsers: false,
+        dbEngine: 'browser',
+      }),
+      login: async () => ({ ok: false, error: 'Team Auth requires Microsoft SQL Server backend' }),
+      register: async () => ({ ok: false, error: 'Team Auth requires Microsoft SQL Server backend' }),
+      logout: async () => {},
+      listUsers: async () => [],
+      deleteUser: async () => false,
+    },
   };
 }

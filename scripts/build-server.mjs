@@ -12,7 +12,7 @@ await esbuild.build({
   format: 'cjs',
   target: 'node20',
   outfile: path.join(outDir, 'server.cjs'),
-  external: ['sql.js', 'mammoth', 'unpdf', 'xlsx'],
+  external: ['sql.js', 'mammoth', 'unpdf', 'xlsx', 'mssql', 'msnodesqlv8'],
   sourcemap: true,
 });
 

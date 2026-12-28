@@ -1,6 +1,33 @@
 import type { VoxPilotBridge } from '../electron/preload';
-import type { ImportedFilePayload, LiveSyncEvent, ShareInfo } from '../shared/types';
+import type {
+  AuthStatus,
+  AuthUser,
+  ImportedFilePayload,
+  LiveSyncEvent,
+  ShareInfo,
+} from '../shared/types';
 import { createBrowserLocalBridge } from './browserLocalBridge';
+
+const AUTH_TOKEN_KEY = 'pm_auth_token_v1';
+
+function getStoredAuthToken(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function setStoredAuthToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+    else window.localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 function isReadOnlySession(): boolean {
   if (typeof window === 'undefined') return false;
@@ -18,6 +45,10 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   };
   if (isReadOnlySession()) {
     headers['X-PM-ReadOnly'] = '1';
+  }
+  const token = getStoredAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
   const res = await fetch(url, {
     ...init,
@@ -336,7 +367,10 @@ function createRemoteApiBridge(): VoxPilotBridge {
         const res = await fetch('/api/db/backup');
         if (!res.ok) throw new Error(`Backup failed (${res.status})`);
         const blob = await res.blob();
-        const fileName = `project-management-backup-${new Date().toISOString().slice(0, 10)}.sqlite`;
+        const disp = res.headers.get('Content-Disposition') || '';
+        const match = disp.match(/filename="([^"]+)"/i);
+        const fileName =
+          match?.[1] || `project-management-backup-${new Date().toISOString().slice(0, 10)}.sqlite`;
         triggerDownload(blob, fileName);
         return { saved: true, filePath: fileName };
       },
@@ -387,6 +421,37 @@ function createRemoteApiBridge(): VoxPilotBridge {
           method: 'POST',
           body: JSON.stringify(payload),
         }),
+    },
+
+    auth: {
+      getStatus: () => apiJson<AuthStatus>('/api/auth/me'),
+      login: async (payload) => {
+        const res = await apiJson<{ ok: boolean; user?: AuthUser; token?: string; error?: string }>(
+          '/api/auth/login',
+          { method: 'POST', body: JSON.stringify(payload) }
+        );
+        if (res.ok && res.token) setStoredAuthToken(res.token);
+        return res;
+      },
+      register: async (payload) => {
+        const res = await apiJson<{ ok: boolean; user?: AuthUser; token?: string; error?: string }>(
+          '/api/auth/register',
+          { method: 'POST', body: JSON.stringify(payload) }
+        );
+        if (res.ok && res.token) setStoredAuthToken(res.token);
+        return res;
+      },
+      logout: async () => {
+        setStoredAuthToken(null);
+      },
+      listUsers: () => apiJson<AuthUser[]>('/api/auth/users'),
+      deleteUser: async (userId) => {
+        const res = await apiJson<{ deleted: boolean }>(
+          `/api/auth/users/${encodeURIComponent(userId)}`,
+          { method: 'DELETE' }
+        );
+        return Boolean(res.deleted);
+      },
     },
   };
 }
@@ -498,6 +563,23 @@ export function createWebBridge(): VoxPilotBridge {
     },
     integrations: {
       sendWebhook: (p) => resolveBridge().then((b) => b.integrations.sendWebhook(p)),
+    },
+    auth: {
+      getStatus: () =>
+        resolveBridge().then((b) =>
+          b.auth ? b.auth.getStatus() : { user: null, hasUsers: false, dbEngine: 'browser' }
+        ),
+      login: (p) =>
+        resolveBridge().then((b) =>
+          b.auth ? b.auth.login(p) : { ok: false, error: 'Auth not enabled in standalone mode' }
+        ),
+      register: (p) =>
+        resolveBridge().then((b) =>
+          b.auth ? b.auth.register(p) : { ok: false, error: 'Auth not enabled in standalone mode' }
+        ),
+      logout: () => resolveBridge().then((b) => (b.auth ? b.auth.logout() : undefined)),
+      listUsers: () => resolveBridge().then((b) => (b.auth ? b.auth.listUsers() : [])),
+      deleteUser: (id) => resolveBridge().then((b) => (b.auth ? b.auth.deleteUser(id) : false)),
     },
   };
 }

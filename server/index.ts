@@ -1,9 +1,11 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { marked } from 'marked';
 import { VoxPilotDatabase } from '../electron/db';
+import { MssqlProjectDatabase } from './mssqlDb';
 import { runAiAssistant } from '../electron/ai';
 import {
   analyzeDocumentsAndBuildPlan,
@@ -17,6 +19,7 @@ import type {
   ApplyDocumentPlanInput,
   ApplyDocumentPlanResult,
   AppSettings,
+  AuthUser,
   CreateDocInput,
   CreateProjectInput,
   CreateTaskInput,
@@ -24,8 +27,86 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  UserRole,
   WebhookPlatform,
 } from '../shared/types';
+
+function loadDotEnvIfPresent(): void {
+  try {
+    const envPath = path.resolve(process.cwd(), '.env');
+    if (!fs.existsSync(envPath)) return;
+    const raw = fs.readFileSync(envPath, 'utf-8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+      if (key && process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // ignore .env read errors
+  }
+}
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const [salt, keyHex] = storedHash.split(':');
+  if (!salt || !keyHex) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+const TOKEN_SECRET =
+  process.env.PM_AUTH_SECRET ||
+  crypto.createHash('sha256').update(os.hostname() + '_project_hub_secret').digest('hex');
+
+function signAuthToken(user: AuthUser): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
+      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAuthToken(token: string | null): AuthUser | null {
+  if (!token) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
+  if (sig !== expected) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as AuthUser & {
+      exp?: number;
+    };
+    if (parsed.exp && Date.now() > parsed.exp) return null;
+    return {
+      id: parsed.id,
+      username: parsed.username,
+      displayName: parsed.displayName,
+      role: parsed.role,
+      createdAt: parsed.createdAt ?? '',
+    };
+  } catch {
+    return null;
+  }
+}
 
 const MAX_BODY_BYTES = 35 * 1024 * 1024; // 35 MB (supports large Excel/PDF/SQLite restore)
 
@@ -165,9 +246,12 @@ function resolveDefaultDbPath(): string {
   return targetPath;
 }
 
+export type AnyProjectDb = VoxPilotDatabase | MssqlProjectDatabase;
+
 export interface WebServerHandle {
   server: http.Server;
-  db: VoxPilotDatabase;
+  db: AnyProjectDb;
+  dbEngine: 'mssql' | 'sqlite';
   port: number;
   close: () => Promise<void>;
 }
@@ -179,13 +263,41 @@ export async function startWebServer(options?: {
   distDir?: string;
   silent?: boolean;
 }): Promise<WebServerHandle> {
-  const dbPath = options?.dbPath ?? resolveDefaultDbPath();
+  loadDotEnvIfPresent();
+  const defaultSqlitePath = options?.dbPath ?? resolveDefaultDbPath();
   const distDir = options?.distDir ?? path.resolve(process.cwd(), 'dist');
   const host = options?.host ?? process.env.HOST ?? '0.0.0.0';
   const port = options?.port ?? Number(process.env.PORT || 3000);
 
-  const db = new VoxPilotDatabase(dbPath);
-  await db.init();
+  const useMssql =
+    !options?.dbPath &&
+    ((process.env.DATABASE_TYPE || '').toLowerCase() === 'mssql' ||
+      Boolean(process.env.MSSQL_SERVER));
+
+  let db: AnyProjectDb;
+  let dbEngine: 'mssql' | 'sqlite' = 'sqlite';
+
+  if (useMssql) {
+    const mssqlDb = new MssqlProjectDatabase({
+      server: process.env.MSSQL_SERVER || 'localhost',
+      database: process.env.MSSQL_DATABASE || 'ProjectManagementPM',
+      auth: (process.env.MSSQL_AUTH || 'windows').toLowerCase() === 'sql' ? 'sql' : 'windows',
+      odbcDriver: process.env.MSSQL_ODBC_DRIVER || 'ODBC Driver 18 for SQL Server',
+      port: process.env.MSSQL_PORT ? Number(process.env.MSSQL_PORT) : 1433,
+      user: process.env.MSSQL_USER || '',
+      password: process.env.MSSQL_PASSWORD || '',
+      encrypt: process.env.MSSQL_ENCRYPT === 'true',
+      trustServerCertificate: process.env.MSSQL_TRUST_CERT !== 'false',
+    });
+    await mssqlDb.init(defaultSqlitePath);
+    db = mssqlDb;
+    dbEngine = 'mssql';
+  } else {
+    const sqliteDb = new VoxPilotDatabase(defaultSqlitePath);
+    await sqliteDb.init();
+    db = sqliteDb;
+    dbEngine = 'sqlite';
+  }
 
   const sseClients = new Set<ServerResponse>();
   const broadcastEvent = (ev: LiveSyncEvent) => {
@@ -251,7 +363,7 @@ export async function startWebServer(options?: {
       // CORS headers for dev proxy / cross-origin calls
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-PM-ReadOnly');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-PM-ReadOnly, Authorization');
       if (method === 'OPTIONS') {
         res.writeHead(204);
         res.end();
@@ -260,6 +372,107 @@ export async function startWebServer(options?: {
 
       // === API Routes ===
       if (pathname.startsWith('/api/')) {
+        const authHeader = String(req.headers.authorization ?? '');
+        const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+        const currentUser = verifyAuthToken(bearerToken);
+
+        // Team Authentication & Roles API
+        if (method === 'GET' && pathname === '/api/auth/me') {
+          const users = db instanceof MssqlProjectDatabase ? await db.listUsers() : [];
+          return sendJson(res, 200, {
+            user: currentUser,
+            hasUsers: users.length > 0,
+            dbEngine,
+          });
+        }
+        if (method === 'POST' && pathname === '/api/auth/login') {
+          if (!(db instanceof MssqlProjectDatabase)) {
+            return sendJson(res, 400, { ok: false, error: 'Team Auth requires Microsoft SQL Server mode' });
+          }
+          const body = await readJsonBody<{ username: string; password: string }>(req);
+          const found = await db.findUserByUsername(body.username || '');
+          if (!found || !verifyPassword(body.password || '', found.passwordHash)) {
+            return sendJson(res, 200, { ok: false, error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
+          }
+          const user: AuthUser = {
+            id: found.id,
+            username: found.username,
+            displayName: found.displayName,
+            role: found.role,
+            createdAt: found.createdAt,
+          };
+          const token = signAuthToken(user);
+          return sendJson(res, 200, { ok: true, user, token });
+        }
+        if (method === 'POST' && pathname === '/api/auth/register') {
+          if (!(db instanceof MssqlProjectDatabase)) {
+            return sendJson(res, 400, { ok: false, error: 'Team Auth requires Microsoft SQL Server mode' });
+          }
+          const body = await readJsonBody<{
+            username: string;
+            displayName?: string;
+            password: string;
+            role?: UserRole;
+          }>(req);
+          const uname = (body.username || '').trim();
+          const pwd = body.password || '';
+          if (uname.length < 2 || pwd.length < 4) {
+            return sendJson(res, 200, {
+              ok: false,
+              error: 'กรุณากรอกชื่อผู้ใช้ (2+ ตัวอักษร) และรหัสผ่าน (4+ ตัวอักษร)',
+            });
+          }
+          const existingUsers = await db.listUsers();
+          if (existingUsers.length > 0 && currentUser?.role !== 'admin') {
+            return sendJson(res, 403, { ok: false, error: 'เฉพาะ Admin เท่านั้นที่เพิ่มบัญชีใหม่ได้' });
+          }
+          const duplicate = await db.findUserByUsername(uname);
+          if (duplicate) {
+            return sendJson(res, 200, { ok: false, error: 'ชื่อผู้ใช้นี้มีอยู่แล้วในระบบ' });
+          }
+          const assignedRole: UserRole =
+            existingUsers.length === 0 ? 'admin' : body.role ?? 'member';
+          const created = await db.createUser({
+            username: uname,
+            displayName: (body.displayName || uname).trim(),
+            role: assignedRole,
+            passwordHash: hashPassword(pwd),
+          });
+          const user: AuthUser = {
+            id: created.id,
+            username: created.username,
+            displayName: created.displayName,
+            role: created.role,
+            createdAt: created.createdAt,
+          };
+          const token = existingUsers.length === 0 ? signAuthToken(user) : undefined;
+          return sendJson(res, 201, { ok: true, user, token });
+        }
+        if (method === 'GET' && pathname === '/api/auth/users') {
+          if (!(db instanceof MssqlProjectDatabase)) return sendJson(res, 200, []);
+          const users = await db.listUsers();
+          return sendJson(
+            res,
+            200,
+            users.map((u) => ({
+              id: u.id,
+              username: u.username,
+              displayName: u.displayName,
+              role: u.role,
+              createdAt: u.createdAt,
+            }))
+          );
+        }
+        const deleteUserMatch = pathname.match(/^\/api\/auth\/users\/([^/]+)$/);
+        if (method === 'DELETE' && deleteUserMatch) {
+          if (!(db instanceof MssqlProjectDatabase)) return sendJson(res, 200, { deleted: false });
+          if (currentUser?.role !== 'admin') {
+            return sendJson(res, 403, { error: 'Admin role required' });
+          }
+          const deleted = await db.deleteUser(deleteUserMatch[1]);
+          return sendJson(res, 200, { deleted });
+        }
+
         // Real-Time Server-Sent Events stream for team live sync & presence
         if (method === 'GET' && pathname === '/api/events') {
           res.writeHead(200, {
@@ -285,41 +498,41 @@ export async function startWebServer(options?: {
           });
         }
 
-        // Enforce Read-Only guard on mutating endpoints when client sends X-PM-ReadOnly: 1
+        // Enforce Read-Only guard on mutating endpoints when client sends X-PM-ReadOnly: 1 OR user has viewer role
         const isMutation =
           method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
         const isReportPost = /^\/api\/projects\/[^/]+\/report$/.test(pathname);
         if (
           isMutation &&
-          req.headers['x-pm-readonly'] === '1' &&
+          (req.headers['x-pm-readonly'] === '1' || currentUser?.role === 'viewer') &&
           !READ_ONLY_ALLOWED_POSTS.has(pathname) &&
           !isReportPost
         ) {
-          return sendJson(res, 403, { error: 'Read-only shared view: editing is disabled' });
+          return sendJson(res, 403, { error: 'Read-only access: editing is disabled' });
         }
 
         if (method === 'GET' && pathname === '/api/health') {
-          return sendJson(res, 200, { ok: true, dbPath: db.getPath() });
+          return sendJson(res, 200, { ok: true, dbPath: db.getPath(), dbEngine });
         }
 
         // Projects
         if (method === 'GET' && pathname === '/api/projects') {
-          return sendJson(res, 200, db.listProjects());
+          return sendJson(res, 200, await db.listProjects());
         }
         if (method === 'POST' && pathname === '/api/projects') {
           const input = await readJsonBody<CreateProjectInput>(req);
-          const created = db.createProject(input);
+          const created = await db.createProject(input);
           broadcastEvent({ type: 'sync', reason: 'projects:create', projectId: created.project.id });
           return sendJson(res, 201, created);
         }
         const projectBundleMatch = pathname.match(/^\/api\/projects\/([^/]+)\/bundle$/);
         if (method === 'GET' && projectBundleMatch) {
-          const bundle = db.getProjectBundle(projectBundleMatch[1]);
+          const bundle = await db.getProjectBundle(projectBundleMatch[1]);
           return sendJson(res, bundle ? 200 : 404, bundle);
         }
         const projectReportMatch = pathname.match(/^\/api\/projects\/([^/]+)\/report$/);
         if (method === 'POST' && projectReportMatch) {
-          const bundle = db.getProjectBundle(projectReportMatch[1]);
+          const bundle = await db.getProjectBundle(projectReportMatch[1]);
           if (!bundle) return sendJson(res, 404, { error: 'Project not found' });
           const { project, tasks, documents, guidelines, recommendations } = bundle;
           const phaseLabel = getPhaseLabel(project.phase, project.customPhases);
@@ -395,7 +608,7 @@ export async function startWebServer(options?: {
         }
         const projectExcelMatch = pathname.match(/^\/api\/projects\/([^/]+)\/export-xlsx$/);
         if (method === 'GET' && projectExcelMatch) {
-          const bundle = db.getProjectBundle(projectExcelMatch[1]);
+          const bundle = await db.getProjectBundle(projectExcelMatch[1]);
           if (!bundle) return sendJson(res, 404, { error: 'Project not found' });
           const { buffer, fileName } = buildProjectExcelBuffer(bundle);
           const asciiFileName =
@@ -413,12 +626,12 @@ export async function startWebServer(options?: {
         if (projectMatch) {
           if (method === 'PATCH') {
             const input = await readJsonBody<UpdateProjectInput>(req);
-            const updated = db.updateProject({ ...input, id: projectMatch[1] });
+            const updated = await db.updateProject({ ...input, id: projectMatch[1] });
             broadcastEvent({ type: 'sync', reason: 'projects:update', projectId: projectMatch[1] });
             return sendJson(res, 200, updated);
           }
           if (method === 'DELETE') {
-            const deleted = db.deleteProject(projectMatch[1]);
+            const deleted = await db.deleteProject(projectMatch[1]);
             broadcastEvent({ type: 'sync', reason: 'projects:delete', projectId: projectMatch[1] });
             return sendJson(res, 200, { deleted });
           }
@@ -426,17 +639,17 @@ export async function startWebServer(options?: {
 
         // Tasks
         if (method === 'GET' && pathname === '/api/tasks') {
-          return sendJson(res, 200, db.listAllTasks());
+          return sendJson(res, 200, await db.listAllTasks());
         }
         if (method === 'POST' && pathname === '/api/tasks') {
           const input = await readJsonBody<CreateTaskInput>(req);
-          const created = db.createTask(input);
+          const created = await db.createTask(input);
           broadcastEvent({ type: 'sync', reason: 'tasks:create', projectId: created.projectId });
           return sendJson(res, 201, created);
         }
         const taskDuplicateMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/duplicate$/);
         if (method === 'POST' && taskDuplicateMatch) {
-          const dup = db.duplicateTask(taskDuplicateMatch[1]);
+          const dup = await db.duplicateTask(taskDuplicateMatch[1]);
           if (dup) {
             broadcastEvent({ type: 'sync', reason: 'tasks:create', projectId: dup.projectId });
           }
@@ -446,12 +659,12 @@ export async function startWebServer(options?: {
         if (taskMatch) {
           if (method === 'PATCH') {
             const input = await readJsonBody<UpdateTaskInput>(req);
-            const updated = db.updateTask({ ...input, id: taskMatch[1] });
+            const updated = await db.updateTask({ ...input, id: taskMatch[1] });
             broadcastEvent({ type: 'sync', reason: 'tasks:update', projectId: updated?.projectId });
             return sendJson(res, 200, updated);
           }
           if (method === 'DELETE') {
-            const deleted = db.deleteTask(taskMatch[1]);
+            const deleted = await db.deleteTask(taskMatch[1]);
             broadcastEvent({ type: 'sync', reason: 'tasks:delete' });
             return sendJson(res, 200, { deleted });
           }
@@ -459,7 +672,7 @@ export async function startWebServer(options?: {
 
         // Project Templates
         if (method === 'GET' && pathname === '/api/templates') {
-          return sendJson(res, 200, db.listTemplates());
+          return sendJson(res, 200, await db.listTemplates());
         }
         if (method === 'POST' && pathname === '/api/templates') {
           const payload = await readJsonBody<{
@@ -467,7 +680,7 @@ export async function startWebServer(options?: {
             name: string;
             description?: string;
           }>(req);
-          const created = db.saveProjectAsTemplate(
+          const created = await db.saveProjectAsTemplate(
             payload.projectId,
             payload.name,
             payload.description
@@ -477,7 +690,7 @@ export async function startWebServer(options?: {
         }
         const templateMatch = pathname.match(/^\/api\/templates\/([^/]+)$/);
         if (method === 'DELETE' && templateMatch) {
-          const deleted = db.deleteTemplate(templateMatch[1]);
+          const deleted = await db.deleteTemplate(templateMatch[1]);
           broadcastEvent({ type: 'sync', reason: 'templates:delete' });
           return sendJson(res, 200, { deleted });
         }
@@ -524,7 +737,7 @@ export async function startWebServer(options?: {
         // Documents & Importer
         if (method === 'POST' && pathname === '/api/docs') {
           const input = await readJsonBody<CreateDocInput>(req);
-          const created = db.createDocument(input);
+          const created = await db.createDocument(input);
           broadcastEvent({ type: 'sync', reason: 'docs:create', projectId: created.projectId });
           return sendJson(res, 201, created);
         }
@@ -541,14 +754,14 @@ export async function startWebServer(options?: {
             projectId?: string | null;
             docs: Array<{ title: string; content: string }>;
           }>(req);
-          const bundle = payload.projectId ? db.getProjectBundle(payload.projectId) : null;
-          const settings = db.getSettings();
+          const bundle = payload.projectId ? await db.getProjectBundle(payload.projectId) : null;
+          const settings = await db.getSettings();
           const plan = await analyzeDocumentsAndBuildPlan(payload.docs, bundle, settings);
           return sendJson(res, 200, plan);
         }
         if (method === 'POST' && pathname === '/api/docs/apply-plan') {
           const input = await readJsonBody<ApplyDocumentPlanInput>(req);
-          const bundle = db.getProjectBundle(input.projectId);
+          const bundle = await db.getProjectBundle(input.projectId);
           if (!bundle) return sendJson(res, 404, { error: 'Project not found' });
 
           let updatedProfile = false;
@@ -557,7 +770,7 @@ export async function startWebServer(options?: {
 
           if (input.applyProfile) {
             const patch = input.plan.projectProfilePatch;
-            db.updateProject({
+            await db.updateProject({
               id: input.projectId,
               description: patch.description || bundle.project.description,
               clientName: patch.clientName || bundle.project.clientName,
@@ -569,9 +782,10 @@ export async function startWebServer(options?: {
 
           if (input.applyTasks) {
             const selected = new Set(input.selectedTaskIndexes);
-            input.plan.suggestedTasks.forEach((t, idx) => {
-              if (!selected.has(idx)) return;
-              db.createTask({
+            for (let idx = 0; idx < input.plan.suggestedTasks.length; idx++) {
+              if (!selected.has(idx)) continue;
+              const t = input.plan.suggestedTasks[idx];
+              await db.createTask({
                 projectId: input.projectId,
                 title: t.title,
                 description: t.description,
@@ -585,7 +799,7 @@ export async function startWebServer(options?: {
                 tags: t.tags,
               });
               tasksCreated += 1;
-            });
+            }
           }
 
           if (input.saveSummaryDoc) {
@@ -604,7 +818,7 @@ ${risksMd || '- ไม่มีประเด็นเร่งด่วน'}
 ## แผนงานที่สกัดได้ (${input.plan.suggestedTasks.length} รายการ)
 ${tasksMd || '-'}
 `;
-            db.createDocument({
+            await db.createDocument({
               projectId: input.projectId,
               title: `AI Analysis & Plan — ${input.sourceDocTitle || bundle.project.name}`,
               category: input.plan.detectedCategory,
@@ -641,12 +855,12 @@ ${tasksMd || '-'}
         if (docMatch) {
           if (method === 'PATCH') {
             const input = await readJsonBody<UpdateDocInput>(req);
-            const updated = db.updateDocument({ ...input, id: docMatch[1] });
+            const updated = await db.updateDocument({ ...input, id: docMatch[1] });
             broadcastEvent({ type: 'sync', reason: 'docs:update', projectId: updated?.projectId });
             return sendJson(res, 200, updated);
           }
           if (method === 'DELETE') {
-            const deleted = db.deleteDocument(docMatch[1]);
+            const deleted = await db.deleteDocument(docMatch[1]);
             broadcastEvent({ type: 'sync', reason: 'docs:delete' });
             return sendJson(res, 200, { deleted });
           }
@@ -656,7 +870,7 @@ ${tasksMd || '-'}
         const guidelineMatch = pathname.match(/^\/api\/guidelines\/([^/]+)\/toggle$/);
         if (method === 'POST' && guidelineMatch) {
           const body = await readJsonBody<{ isCompleted: boolean }>(req);
-          const updated = db.toggleGuideline(guidelineMatch[1], Boolean(body.isCompleted));
+          const updated = await db.toggleGuideline(guidelineMatch[1], Boolean(body.isCompleted));
           broadcastEvent({ type: 'sync', reason: 'guidelines:toggle', projectId: updated?.projectId });
           return sendJson(res, 200, updated);
         }
@@ -664,9 +878,9 @@ ${tasksMd || '-'}
         // AI Co-Pilot
         if (method === 'POST' && pathname === '/api/ai/ask') {
           const input = await readJsonBody<AiRequestInput>(req);
-          const bundle = db.getProjectBundle(input.projectId);
+          const bundle = await db.getProjectBundle(input.projectId);
           if (!bundle) return sendJson(res, 404, { error: 'Project not found' });
-          const settings = db.getSettings();
+          const settings = await db.getSettings();
 
           const userText =
             input.prompt.trim() ||
@@ -680,11 +894,11 @@ ${tasksMd || '-'}
               diagram: 'ช่วยวาดแผนภาพผังการทำงานของโปรเจ็ค (Workflow Diagram)',
             }[input.actionType];
 
-          db.addAiMessage(input.projectId, 'user', userText, input.actionType);
+          await db.addAiMessage(input.projectId, 'user', userText, input.actionType);
 
           try {
             const result = await runAiAssistant(input, bundle, settings);
-            const createdMessage = db.addAiMessage(
+            const createdMessage = await db.addAiMessage(
               input.projectId,
               'assistant',
               result.reply,
@@ -694,7 +908,7 @@ ${tasksMd || '-'}
           } catch (error) {
             const errMsg = error instanceof Error ? error.message : String(error);
             const fallbackReply = `⚠️ ไม่สามารถเชื่อมต่อผู้ให้บริการ AI (${settings.aiProvider}) ได้ในขณะนี้\n\n**รายละเอียด:** \`${errMsg}\`\n\nกรุณาตรวจสอบ API Key, ชื่อโมเดล หรือการเชื่อมต่ออินเทอร์เน็ตในหน้า **ตั้งค่า AI**`;
-            const createdMessage = db.addAiMessage(
+            const createdMessage = await db.addAiMessage(
               input.projectId,
               'assistant',
               fallbackReply,
@@ -710,23 +924,34 @@ ${tasksMd || '-'}
         }
         const aiClearMatch = pathname.match(/^\/api\/ai\/([^/]+)$/);
         if (method === 'DELETE' && aiClearMatch) {
-          return sendJson(res, 200, { cleared: db.clearAiMessages(aiClearMatch[1]) });
+          return sendJson(res, 200, { cleared: await db.clearAiMessages(aiClearMatch[1]) });
         }
 
         // Settings
         if (method === 'GET' && pathname === '/api/settings') {
-          return sendJson(res, 200, db.getSettings());
+          return sendJson(res, 200, await db.getSettings());
         }
         if (method === 'PUT' && pathname === '/api/settings') {
           const partial = await readJsonBody<Partial<AppSettings>>(req);
-          return sendJson(res, 200, db.saveSettings(partial));
+          return sendJson(res, 200, await db.saveSettings(partial));
         }
 
         // Database Info, Backup & Restore
         if (method === 'GET' && pathname === '/api/db/info') {
-          return sendJson(res, 200, { dbPath: db.getPath() });
+          return sendJson(res, 200, { dbPath: db.getPath(), dbEngine });
         }
         if (method === 'GET' && pathname === '/api/db/backup') {
+          if (db instanceof MssqlProjectDatabase) {
+            const jsonBuf = await db.exportJsonBackupBuffer();
+            const fileName = `project-management-mssql-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            res.writeHead(200, {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Content-Disposition': `attachment; filename="${fileName}"`,
+              'Content-Length': jsonBuf.length,
+            });
+            res.end(jsonBuf);
+            return;
+          }
           const bin = Buffer.from(db.exportBinary());
           const fileName = `project-management-backup-${new Date().toISOString().slice(0, 10)}.sqlite`;
           res.writeHead(200, {
@@ -738,6 +963,11 @@ ${tasksMd || '-'}
           return;
         }
         if (method === 'POST' && pathname === '/api/db/restore') {
+          if (db instanceof MssqlProjectDatabase) {
+            return sendJson(res, 400, {
+              error: 'Use SQL Server Management Studio (SSMS) to restore Microsoft SQL Server backups',
+            });
+          }
           const body = await readRawBody(req);
           if (body.length === 0) return sendJson(res, 400, { error: 'Empty SQLite file' });
           db.importBinary(new Uint8Array(body));
@@ -799,7 +1029,8 @@ ${tasksMd || '-'}
     for (const netUrl of getLanUrls(actualPort)) {
       console.log(`  Network:  ${netUrl}`);
     }
-    console.log(`  SQLite:   ${db.getPath()}`);
+    console.log(`  Engine:   ${dbEngine === 'mssql' ? 'Microsoft SQL Server' : 'SQLite'}`);
+    console.log(`  Database: ${db.getPath()}`);
     console.log('=======================================================');
     console.log('');
   }
@@ -807,20 +1038,25 @@ ${tasksMd || '-'}
   return {
     server,
     db,
+    dbEngine,
     port: actualPort,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        clearInterval(heartbeatTimer);
-        for (const client of sseClients) {
-          try {
-            client.end();
-          } catch {
-            // ignore
-          }
+    close: async () => {
+      clearInterval(heartbeatTimer);
+      for (const client of sseClients) {
+        try {
+          client.end();
+        } catch {
+          // ignore
         }
-        sseClients.clear();
+      }
+      sseClients.clear();
+      await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
-      }),
+      });
+      if (db instanceof MssqlProjectDatabase) {
+        await db.close();
+      }
+    },
   };
 }
 

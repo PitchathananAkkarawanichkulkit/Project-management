@@ -35,6 +35,7 @@ import {
   Search,
   Settings,
   Share2,
+  Shield,
   SlidersHorizontal,
   Smartphone,
   Trash2,
@@ -62,6 +63,7 @@ import type {
   AlertItem,
   AppLanguage,
   AppSettings,
+  AuthStatus,
   AutomationRule,
   CreateDocInput,
   CreateProjectInput,
@@ -143,6 +145,9 @@ const SaveTemplateModal = lazy(() =>
 const ShortcutsHelpModal = lazy(() =>
   import('./components/WorkflowModals').then((m) => ({ default: m.ShortcutsHelpModal }))
 );
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -193,13 +198,20 @@ export function App() {
     }
     return 'overview';
   });
-  const isReadOnly = (() => {
+  const urlReadOnly = (() => {
     try {
       return new URLSearchParams(window.location.search).get('mode') === 'readonly';
     } catch {
       return false;
     }
   })();
+  const [authStatus, setAuthStatus] = useState<AuthStatus>({
+    user: null,
+    hasUsers: false,
+    dbEngine: 'sqlite',
+  });
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const isReadOnly = urlReadOnly || authStatus.user?.role === 'viewer';
   const [onlineCount, setOnlineCount] = useState<number>(1);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showThemePopover, setShowThemePopover] = useState(false);
@@ -313,18 +325,27 @@ export function App() {
   const loadAll = useCallback(async (preferredProjectId?: string | null) => {
     setLoadError(null);
     try {
-      const [list, loadedSettings, dbInfo, crossTasks, tpls] = await Promise.all([
+      const [list, loadedSettings, dbInfo, crossTasks, tpls, auth] = await Promise.all([
         window.voxpilot.projects.list(),
         window.voxpilot.settings.get(),
         window.voxpilot.db.getInfo(),
         window.voxpilot.tasks.listAll().catch(() => [] as CrossProjectTask[]),
         window.voxpilot.templates.list().catch(() => [] as ProjectTemplate[]),
+        window.voxpilot.auth
+          ? window.voxpilot.auth.getStatus().catch(
+              () => ({ user: null, hasUsers: false, dbEngine: 'sqlite' }) as AuthStatus
+            )
+          : Promise.resolve({ user: null, hasUsers: false, dbEngine: 'sqlite' } as AuthStatus),
       ]);
       setProjects(list);
       setSettings(loadedSettings);
       setDbPath(dbInfo.dbPath);
       setAllTasks(crossTasks);
       setSavedTemplates(tpls);
+      setAuthStatus(auth);
+      if (auth.user?.displayName) {
+        setMyName(auth.user.displayName);
+      }
 
       const targetId =
         preferredProjectId && list.some((p) => p.id === preferredProjectId)
@@ -1236,8 +1257,27 @@ export function App() {
             })}
           </div>
 
-          {/* Right: Install PWA + Share + Theme Customizer + TH/EN + Bell + Settings + Avatar */}
+          {/* Right: Install PWA + Team Auth/DB + Share + Theme Customizer + TH/EN + Bell + Settings + Avatar */}
           <div className="flex items-center gap-1.5 md:gap-2">
+            {authStatus.dbEngine === 'mssql' && (
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(true)}
+                title={tr(
+                  lang,
+                  'Microsoft SQL Server เชื่อมต่อแล้ว · คลิกเพื่อจัดการบัญชีทีม & สิทธิ์',
+                  'Microsoft SQL Server connected · Click to manage team accounts & roles'
+                )}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                <span>
+                  {authStatus.user
+                    ? `${authStatus.user.displayName} (${authStatus.user.role})`
+                    : 'MS SQL'}
+                </span>
+              </button>
+            )}
             {installPrompt && (
               <button
                 type="button"
@@ -2193,6 +2233,19 @@ export function App() {
               )
             )
           }
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          lang={lang}
+          authStatus={authStatus}
+          dbPath={dbPath}
+          onClose={() => setShowAuthModal(false)}
+          onAuthChanged={(next) => {
+            setAuthStatus(next);
+            if (next.user?.displayName) handleChangeMyName(next.user.displayName);
+          }}
         />
       )}
       </Suspense>

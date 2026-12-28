@@ -5,6 +5,9 @@ import type {
   ApplyDocumentPlanInput,
   ApplyDocumentPlanResult,
   AppSettings,
+  ApprovalStatus,
+  AuthStatus,
+  AuthUser,
   CreateDocInput,
   CreateProjectInput,
   CreateTaskInput,
@@ -22,6 +25,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  UserRole,
   WebhookPlatform,
 } from '../shared/types';
 
@@ -106,6 +110,22 @@ export interface VoxPilotBridge {
       title: string;
       text: string;
     }) => Promise<{ ok: boolean; status?: number; error?: string }>;
+  };
+  auth?: {
+    getStatus: () => Promise<AuthStatus>;
+    login: (payload: {
+      username: string;
+      password: string;
+    }) => Promise<{ ok: boolean; user?: AuthUser; token?: string; error?: string }>;
+    register: (payload: {
+      username: string;
+      displayName: string;
+      password: string;
+      role?: UserRole;
+    }) => Promise<{ ok: boolean; user?: AuthUser; token?: string; error?: string }>;
+    logout: () => Promise<void>;
+    listUsers: () => Promise<AuthUser[]>;
+    deleteUser: (userId: string) => Promise<boolean>;
   };
 }
 
