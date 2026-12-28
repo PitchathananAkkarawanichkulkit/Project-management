@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -26,6 +26,7 @@ import {
   Layers,
   LayoutGrid,
   ListTodo,
+  Menu,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
@@ -35,7 +36,9 @@ import {
   Settings,
   Share2,
   SlidersHorizontal,
+  Smartphone,
   Trash2,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -45,7 +48,8 @@ import {
   type AppThemeConfig,
 } from './theme';
 import { daysUntilDate } from '@shared/advisor';
-import { buildTaskNotificationText } from '@shared/integrations';
+import { buildInboxNotifications, loadArchivedInboxIds } from '@shared/inbox';
+import { buildProjectIcs, buildTaskNotificationText } from '@shared/integrations';
 import {
   createCustomPhaseDefinition,
   getAllPhases,
@@ -83,35 +87,67 @@ import type {
   WebhookPlatform,
 } from '@shared/types';
 import { OverviewTab, type DashboardFocus } from './components/OverviewTab';
-import { TasksTab } from './components/TasksTab';
-import { MyTasksTab } from './components/MyTasksTab';
-import {
-  buildInboxNotifications,
-  InboxTab,
-  loadArchivedInboxIds,
-} from './components/InboxTab';
-import { DocumentsTab } from './components/DocumentsTab';
-import { GuidelinesTab } from './components/GuidelinesTab';
-import { AiCopilotTab } from './components/AiCopilotTab';
-import { PortfolioTab } from './components/PortfolioTab';
-import { ImportAnalyzeModal } from './components/ImportAnalyzeModal';
-import { ShareTeamModal } from './components/ShareTeamModal';
-import {
-  CreateProjectModal,
-  EditProjectModal,
-  ManagePhasesModal,
-  SettingsModal,
-} from './components/Modals';
-import {
-  ManageCustomFieldsModal,
-  SaveTemplateModal,
-  ShortcutsHelpModal,
-  WorkflowRulesModal,
-} from './components/WorkflowModals';
-import {
-  downloadProjectIcsFile,
-  IntegrationsModal,
-} from './components/IntegrationsModal';
+
+// Code-Split Secondary Tabs & Heavy Modals for Fast Initial Load
+const TasksTab = lazy(() =>
+  import('./components/TasksTab').then((m) => ({ default: m.TasksTab }))
+);
+const MyTasksTab = lazy(() =>
+  import('./components/MyTasksTab').then((m) => ({ default: m.MyTasksTab }))
+);
+const InboxTab = lazy(() =>
+  import('./components/InboxTab').then((m) => ({ default: m.InboxTab }))
+);
+const DocumentsTab = lazy(() =>
+  import('./components/DocumentsTab').then((m) => ({ default: m.DocumentsTab }))
+);
+const GuidelinesTab = lazy(() =>
+  import('./components/GuidelinesTab').then((m) => ({ default: m.GuidelinesTab }))
+);
+const AiCopilotTab = lazy(() =>
+  import('./components/AiCopilotTab').then((m) => ({ default: m.AiCopilotTab }))
+);
+const PortfolioTab = lazy(() =>
+  import('./components/PortfolioTab').then((m) => ({ default: m.PortfolioTab }))
+);
+const ImportAnalyzeModal = lazy(() =>
+  import('./components/ImportAnalyzeModal').then((m) => ({ default: m.ImportAnalyzeModal }))
+);
+const ShareTeamModal = lazy(() =>
+  import('./components/ShareTeamModal').then((m) => ({ default: m.ShareTeamModal }))
+);
+const IntegrationsModal = lazy(() =>
+  import('./components/IntegrationsModal').then((m) => ({ default: m.IntegrationsModal }))
+);
+const CreateProjectModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.CreateProjectModal }))
+);
+const EditProjectModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.EditProjectModal }))
+);
+const ManagePhasesModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.ManagePhasesModal }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.SettingsModal }))
+);
+const ManageCustomFieldsModal = lazy(() =>
+  import('./components/WorkflowModals').then((m) => ({ default: m.ManageCustomFieldsModal }))
+);
+const WorkflowRulesModal = lazy(() =>
+  import('./components/WorkflowModals').then((m) => ({ default: m.WorkflowRulesModal }))
+);
+const SaveTemplateModal = lazy(() =>
+  import('./components/WorkflowModals').then((m) => ({ default: m.SaveTemplateModal }))
+);
+const ShortcutsHelpModal = lazy(() =>
+  import('./components/WorkflowModals').then((m) => ({ default: m.ShortcutsHelpModal }))
+);
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 type ActiveTab =
   | 'overview'
@@ -211,6 +247,33 @@ export function App() {
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [showIntegrationsModal, setShowIntegrationsModal] = useState(false);
+  const [showMobileDrawer, setShowMobileDrawer] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  // Capture PWA Install Prompt (Add to Home Screen / Install Desktop Web App)
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setInstallPrompt(null);
+      flashToast(tr(lang, 'ติดตั้งแอป Project Hub สำเร็จแล้ว!', 'Project Hub app installed!'));
+    }
+  };
   const [allTasks, setAllTasks] = useState<CrossProjectTask[]>([]);
   const [savedTemplates, setSavedTemplates] = useState<ProjectTemplate[]>([]);
   const [myName, setMyName] = useState<string>(() => {
@@ -606,12 +669,22 @@ export function App() {
 
   const handleExportProjectIcs = () => {
     if (!bundle) return;
-    const count = downloadProjectIcsFile(bundle);
+    const { ics, fileName, eventCount } = buildProjectIcs(bundle);
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     flashToast(
       tr(
         lang,
-        `ส่งออกปฏิทิน .ics สำเร็จ (${count} รายการ) — นำเข้า Google Calendar / Outlook ได้ทันที`,
-        `Exported .ics calendar (${count} events)`
+        `ส่งออกปฏิทิน .ics สำเร็จ (${eventCount} รายการ) — นำเข้า Google Calendar / Outlook ได้ทันที`,
+        `Exported .ics calendar (${eventCount} events)`
       )
     );
   };
@@ -829,11 +902,11 @@ export function App() {
     : 0;
 
   return (
-    <div className="ambient-canvas flex h-screen w-screen overflow-hidden text-[#232240]">
-      {/* === LEFT SOLID COLORED SIDEBAR WITH CURVED WHITE ACTIVE CUTOUT === */}
+    <div className="ambient-canvas flex h-[100dvh] w-screen overflow-hidden text-[#232240]">
+      {/* === LEFT SOLID COLORED SIDEBAR (Desktop & Tablet md+) === */}
       <aside
         style={{ backgroundColor: 'var(--theme-sidebar)' }}
-        className={`relative z-30 flex h-full shrink-0 flex-col justify-between py-5 text-white transition-all duration-200 ${
+        className={`relative z-30 hidden md:flex h-full shrink-0 flex-col justify-between py-5 text-white transition-all duration-200 ${
           sidebarExpanded ? 'w-[222px]' : 'w-[80px]'
         }`}
       >
@@ -997,9 +1070,18 @@ export function App() {
         )}
 
         {/* === CLEAN WHITE TOP HEADER BAR === */}
-        <header className="relative z-30 flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-[#F2F0FA] px-6">
-          {/* Left: Project Selector Pill + Countdown & Health */}
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="relative z-30 flex h-[60px] md:h-[68px] shrink-0 items-center justify-between gap-2 md:gap-3 border-b border-[#F2F0FA] px-3 md:px-6">
+          {/* Left: Mobile Menu Button + Project Selector Pill + Countdown & Health */}
+          <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowMobileDrawer(true)}
+              aria-label="Open menu"
+              style={{ backgroundColor: 'var(--theme-sidebar)' }}
+              className="flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+            >
+              <Menu className="h-4.5 w-4.5" />
+            </button>
             {bundle ? (
               <>
                 <div className="flex items-center gap-1.5 rounded-full border border-[#ECEAF6] bg-[#FAF9FF] px-2.5 py-1.5">
@@ -1154,8 +1236,19 @@ export function App() {
             })}
           </div>
 
-          {/* Right: Share + Theme Customizer + TH/EN + Bell + Settings + Avatar */}
-          <div className="flex items-center gap-2">
+          {/* Right: Install PWA + Share + Theme Customizer + TH/EN + Bell + Settings + Avatar */}
+          <div className="flex items-center gap-1.5 md:gap-2">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={() => void handleInstallPwa()}
+                title={tr(lang, 'ติดตั้งเป็นแอปบนเครื่อง / มือถือ (PWA)', 'Install as App (PWA)')}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-600 hover:text-white transition"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                <span>{tr(lang, 'ติดตั้งแอป', 'Install App')}</span>
+              </button>
+            )}
             {/* Share with Team Button */}
             {bundle && (
               <button
@@ -1529,13 +1622,20 @@ export function App() {
         </header>
 
         {/* Main Scrollable Workspace */}
-        <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-6 py-5">
+        <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-3 py-4 pb-24 md:px-6 md:py-5 md:pb-6">
           {globalToast && (
             <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700">
               {globalToast}
             </div>
           )}
 
+          <Suspense
+            fallback={
+              <div className="flex h-64 items-center justify-center text-xs font-medium text-slate-400">
+                {tr(lang, 'กำลังโหลดหน้าจอ...', 'Loading view...')}
+              </div>
+            }
+          >
           {loading ? (
             <div className="flex h-full items-center justify-center text-sm text-slate-400">
               {tr(lang, 'กำลังโหลดฐานข้อมูล SQLite...', 'Loading SQLite database...')}
@@ -1759,9 +1859,209 @@ export function App() {
               )}
             </>
           )}
+          </Suspense>
         </main>
+
+        {/* === MOBILE BOTTOM NAVIGATION BAR (< md) === */}
+        <nav
+          aria-label="Mobile navigation"
+          className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-30 flex md:hidden items-center justify-around border-t border-[#ECEAF6] bg-white/95 px-2 pt-2 backdrop-blur-md shadow-[0_-4px_20px_rgba(51,38,135,0.06)]"
+        >
+          {(
+            [
+              { id: 'overview' as ActiveTab, label: tr(lang, 'ภาพรวม', 'Home'), icon: LayoutGrid },
+              {
+                id: 'mytasks' as ActiveTab,
+                label: tr(lang, 'งานฉัน', 'My Tasks'),
+                icon: CheckCircle2,
+                badge: myOpenTasksCount,
+              },
+              {
+                id: 'tasks' as ActiveTab,
+                label: tr(lang, 'งาน', 'Tasks'),
+                icon: ListTodo,
+                badge: openTaskCount,
+              },
+              {
+                id: 'inbox' as ActiveTab,
+                label: tr(lang, 'แจ้งเตือน', 'Inbox'),
+                icon: Inbox,
+                badge: inboxUnreadCount,
+              },
+            ] as Array<{
+              id: ActiveTab;
+              label: string;
+              icon: React.FC<{ className?: string }>;
+              badge?: number;
+            }>
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                style={active ? { color: 'var(--theme-sidebar)' } : undefined}
+                className={`relative flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[10px] font-semibold transition ${
+                  active ? '' : 'text-slate-400'
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span>{item.label}</span>
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span
+                    style={{ backgroundColor: 'var(--theme-accent)' }}
+                    className="absolute right-1.5 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold text-white"
+                  >
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setShowMobileDrawer(true)}
+            className="flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[10px] font-semibold text-slate-400"
+          >
+            <Menu className="h-5 w-5" />
+            <span>{tr(lang, 'เพิ่มเติม', 'More')}</span>
+          </button>
+        </nav>
       </div>
 
+      {/* === MOBILE SLIDE-OVER NAVIGATION DRAWER (< md) === */}
+      {showMobileDrawer && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            onClick={() => setShowMobileDrawer(false)}
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+          />
+          <aside
+            style={{ backgroundColor: 'var(--theme-sidebar)' }}
+            className="relative z-10 flex h-full w-[264px] flex-col justify-between p-4 text-white shadow-2xl"
+          >
+            <div className="space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-white/15 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    style={{ backgroundColor: 'var(--theme-hero)' }}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-extrabold text-white"
+                  >
+                    PM
+                  </span>
+                  <span className="text-sm font-bold">Project Hub</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMobileDrawer(false)}
+                  className="rounded-xl p-1.5 text-white/80 hover:bg-white/15"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setShowMobileDrawer(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                        active ? 'bg-white text-[var(--theme-sidebar)]' : 'text-white/85 hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className="h-4 w-4" />
+                        {item.label}
+                      </span>
+                      {item.badge !== undefined && (
+                        <span className="rounded-full bg-[#FFA400] px-2 py-0.5 text-[10px] font-bold text-white">
+                          {item.badge > 99 ? '99+' : item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {bundle && (
+                <div className="border-t border-white/15 pt-3 space-y-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileDrawer(false);
+                      setShowManagePhasesModal(true);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-white/85 hover:bg-white/10"
+                  >
+                    <Layers className="h-4 w-4" />
+                    {tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileDrawer(false);
+                      openImportAnalyze();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-white/85 hover:bg-white/10"
+                  >
+                    <FileUp className="h-4 w-4" />
+                    {tr(lang, 'นำเข้าเอกสาร', 'Import Files')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileDrawer(false);
+                      setShowIntegrationsModal(true);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-white/85 hover:bg-white/10"
+                  >
+                    <BellRing className="h-4 w-4" />
+                    {tr(lang, 'แจ้งแชททีม & ปฏิทิน .ics', 'Chat & Calendar .ics')}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-white/15 pt-3 space-y-1.5">
+              {installPrompt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileDrawer(false);
+                    void handleInstallPwa();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-white"
+                >
+                  <Smartphone className="h-4 w-4" />
+                  {tr(lang, 'ติดตั้งเป็นแอป (PWA)', 'Install App (PWA)')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileDrawer(false);
+                  setShowSettingsModal(true);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-white/85 hover:bg-white/10"
+              >
+                <Settings className="h-4 w-4" />
+                {tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & DB')}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <Suspense fallback={null}>
       {showImportModal && bundle && (
         <ImportAnalyzeModal
           lang={lang}
@@ -1894,6 +2194,7 @@ export function App() {
           }
         />
       )}
+      </Suspense>
     </div>
   );
 }

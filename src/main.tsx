@@ -8,6 +8,19 @@ import { applyThemeToDocument, loadSavedTheme } from './theme';
 ensureWebBridge();
 applyThemeToDocument(loadSavedTheme());
 
+// Register PWA Service Worker on HTTP/HTTPS web deployments (skipped in Electron file://)
+if (
+  typeof window !== 'undefined' &&
+  'serviceWorker' in navigator &&
+  window.location.protocol.startsWith('http')
+) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // ignore registration errors on unsupported contexts
+    });
+  });
+}
+
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { hasError: boolean; message: string }

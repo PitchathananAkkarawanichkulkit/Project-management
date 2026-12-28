@@ -1,0 +1,19 @@
+{
+  "name": "Project Hub — Project Management",
+  "short_name": "Project Hub",
+  "description": "ระบบบริหารจัดการโปรเจ็ค ครบทุกมุมมอง List, Board, Timeline, Calendar, My Tasks, Inbox และ AI Co-Pilot",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFFFFF",
+  "theme_color": "#332687",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

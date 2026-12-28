@@ -15,6 +15,11 @@
     background: #ffffff;
     color: #232240;
     overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-safe-bottom {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 
   ::-webkit-scrollbar {

@@ -1,30 +1,38 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { marked } from 'marked';
-import mermaid from 'mermaid';
 
 marked.setOptions({
   breaks: true,
   gfm: true,
 });
 
+let mermaidPromise: Promise<typeof import('mermaid')> | null = null;
 let mermaidInitialized = false;
-function ensureMermaidInit() {
-  if (mermaidInitialized) return;
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: 'strict',
-    theme: 'base',
-    themeVariables: {
-      primaryColor: '#EEF2FF',
-      primaryTextColor: '#1E3A8A',
-      primaryBorderColor: '#4361EE',
-      lineColor: '#4361EE',
-      secondaryColor: '#ECFDF5',
-      tertiaryColor: '#FFF7ED',
-      fontFamily: "'Segoe UI', 'Noto Sans Thai', sans-serif",
-    },
-  });
-  mermaidInitialized = true;
+
+async function loadMermaid() {
+  if (!mermaidPromise) {
+    mermaidPromise = import('mermaid');
+  }
+  const mod = await mermaidPromise;
+  const mermaid = mod.default;
+  if (!mermaidInitialized) {
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme: 'base',
+      themeVariables: {
+        primaryColor: '#EEF2FF',
+        primaryTextColor: '#1E3A8A',
+        primaryBorderColor: '#4361EE',
+        lineColor: '#4361EE',
+        secondaryColor: '#ECFDF5',
+        tertiaryColor: '#FFF7ED',
+        fontFamily: "'Segoe UI', 'Noto Sans Thai', sans-serif",
+      },
+    });
+    mermaidInitialized = true;
+  }
+  return mermaid;
 }
 
 function sanitizeHtml(raw: string): string {
@@ -42,10 +50,9 @@ const MermaidDiagramBlock: React.FC<{ code: string; index: number }> = ({ code, 
 
   useEffect(() => {
     let active = true;
-    ensureMermaidInit();
     const renderId = `mmd_${uid}_${index}_${Math.random().toString(36).slice(2, 6)}`;
-    mermaid
-      .render(renderId, code.trim())
+    loadMermaid()
+      .then((mermaid) => mermaid.render(renderId, code.trim()))
       .then((res) => {
         if (active) {
           setSvg(res.svg);
