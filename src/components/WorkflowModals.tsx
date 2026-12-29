@@ -83,14 +83,14 @@ export const ManageCustomFieldsModal: React.FC<ManageCustomFieldsModalProps> = (
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-slate-100 bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--theme-panel)] text-[var(--theme-sidebar)]">
               <SlidersHorizontal className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232240]">
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(lang, 'ฟิลด์ข้อมูลกำหนดเอง (Custom Fields)', 'Custom Fields')}
               </h2>
               <p className="text-xs text-slate-400">
@@ -121,7 +121,7 @@ export const ManageCustomFieldsModal: React.FC<ManageCustomFieldsModalProps> = (
               type="button"
               disabled={saving}
               onClick={() => void addField(p.def)}
-              className="rounded-full border border-[#E6E2F5] bg-[#FAF9FF] px-2.5 py-1 text-[11px] font-semibold text-[var(--theme-sidebar)] hover:bg-[var(--theme-panel)] transition"
+              className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-[var(--theme-sidebar)] hover:bg-[var(--theme-panel)] transition"
             >
               {p.label}
             </button>
@@ -131,7 +131,7 @@ export const ManageCustomFieldsModal: React.FC<ManageCustomFieldsModalProps> = (
         {/* Add form */}
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mb-5 space-y-3 rounded-2xl border border-[#E6E2F5] bg-[#FAF9FF] p-4 text-xs"
+          className="mb-5 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
         >
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="sm:col-span-2">
@@ -205,7 +205,7 @@ export const ManageCustomFieldsModal: React.FC<ManageCustomFieldsModalProps> = (
 
         {/* Existing Fields */}
         <div className="space-y-2 text-xs">
-          <div className="font-bold text-[#232240]">
+          <div className="font-bold text-slate-900">
             {tr(lang, `ฟิลด์ในโปรเจ็คนี้ (${fields.length})`, `Active Fields (${fields.length})`)}
           </div>
           {fields.length === 0 ? (
@@ -217,11 +217,11 @@ export const ManageCustomFieldsModal: React.FC<ManageCustomFieldsModalProps> = (
               {fields.map((f) => (
                 <div
                   key={f.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#ECEAF6] bg-[#FAF9FF] px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
                 >
                   <div>
-                    <span className="font-bold text-[#232240]">{f.name}</span>
-                    <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500 border border-[#ECEAF6]">
+                    <span className="font-bold text-slate-900">{f.name}</span>
+                    <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500 border border-slate-200">
                       {f.type}
                       {f.unit ? ` · ${f.unit}` : ''}
                     </span>
@@ -285,14 +285,14 @@ export const WorkflowRulesModal: React.FC<WorkflowRulesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-slate-100 bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
               <Zap className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232240]">
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(lang, 'กฎทำงานอัตโนมัติ (Workflow Rules)', 'Workflow Automation Rules')}
               </h2>
               <p className="text-xs text-slate-400">
@@ -319,17 +319,17 @@ export const WorkflowRulesModal: React.FC<WorkflowRulesModalProps> = ({
               className={`flex items-center justify-between gap-3 rounded-2xl border p-4 transition ${
                 rule.enabled
                   ? 'border-amber-200 bg-amber-50/40'
-                  : 'border-[#ECEAF6] bg-[#FAF9FF]'
+                  : 'border-slate-200 bg-slate-50'
               }`}
             >
               <div className="min-w-0">
-                <div className="text-xs font-bold text-[#232240]">{rule.name}</div>
+                <div className="text-xs font-bold text-slate-900">{rule.name}</div>
                 <div className="mt-1 flex items-center gap-1.5 text-[10.5px] text-slate-400">
-                  <span className="rounded bg-white px-2 py-0.5 font-mono border border-[#ECEAF6]">
+                  <span className="rounded bg-white px-2 py-0.5 font-mono border border-slate-200">
                     IF: {rule.trigger}
                   </span>
                   <span>→</span>
-                  <span className="rounded bg-white px-2 py-0.5 font-mono border border-[#ECEAF6]">
+                  <span className="rounded bg-white px-2 py-0.5 font-mono border border-slate-200">
                     THEN: {rule.action}
                   </span>
                 </div>
@@ -404,14 +404,14 @@ export const SaveTemplateModal: React.FC<SaveTemplateModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-slate-100 bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--theme-panel)] text-[var(--theme-sidebar)]">
               <BookmarkPlus className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232240]">
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(lang, 'แม่แบบโปรเจ็ค (Project Templates)', 'Project Templates')}
               </h2>
               <p className="text-xs text-slate-400">
@@ -433,7 +433,7 @@ export const SaveTemplateModal: React.FC<SaveTemplateModalProps> = ({
 
         <form
           onSubmit={(e) => void handleSave(e)}
-          className="mb-5 space-y-3 rounded-2xl border border-[#E6E2F5] bg-[#FAF9FF] p-4 text-xs"
+          className="mb-5 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
         >
           <div className="font-bold text-[var(--theme-sidebar)]">
             {tr(lang, 'บันทึกโปรเจ็คปัจจุบันเป็นแม่แบบ', 'Save Current Project as Template')}
@@ -466,7 +466,7 @@ export const SaveTemplateModal: React.FC<SaveTemplateModalProps> = ({
         </form>
 
         <div className="space-y-2 text-xs">
-          <div className="font-bold text-[#232240]">
+          <div className="font-bold text-slate-900">
             {tr(
               lang,
               `แม่แบบที่บันทึกไว้ (${savedTemplates.length})`,
@@ -482,10 +482,10 @@ export const SaveTemplateModal: React.FC<SaveTemplateModalProps> = ({
               {savedTemplates.map((tpl) => (
                 <div
                   key={tpl.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#ECEAF6] bg-[#FAF9FF] px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
-                    <div className="font-bold text-[#232240] truncate">{tpl.name}</div>
+                    <div className="font-bold text-slate-900 truncate">{tpl.name}</div>
                     <div className="text-[11px] text-slate-400">
                       {tpl.customPhases.length} {tr(lang, 'เฟส', 'phases')} · {tpl.tasks.length}{' '}
                       {tr(lang, 'งาน', 'tasks')} · {tpl.customFields.length}{' '}
@@ -544,12 +544,12 @@ export const ShortcutsHelpModal: React.FC<{
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl"
+        className="w-full max-w-md rounded-xl border border-slate-100 bg-white p-6 shadow-2xl"
       >
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Keyboard className="h-5 w-5 text-[var(--theme-sidebar)]" />
-            <h2 className="text-base font-bold text-[#232240]">
+            <h2 className="text-base font-bold text-slate-900">
               {tr(lang, 'คีย์ลัดคีย์บอร์ด (Keyboard Shortcuts)', 'Keyboard Shortcuts')}
             </h2>
           </div>
@@ -561,11 +561,11 @@ export const ShortcutsHelpModal: React.FC<{
           </button>
         </div>
 
-        <div className="divide-y divide-[#F2F0FA] text-xs">
+        <div className="divide-y divide-slate-200 text-xs">
           {rows.map((r) => (
             <div key={r.key} className="flex items-center justify-between py-2.5">
               <span className="text-slate-600">{r.desc}</span>
-              <kbd className="rounded-lg border border-[#E2DFEE] bg-[#FAF9FF] px-2.5 py-1 font-mono text-[11px] font-bold text-[#232240]">
+              <kbd className="rounded-lg border border-[#E2DFEE] bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-900">
                 {r.key}
               </kbd>
             </div>

@@ -120,10 +120,10 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl border border-slate-100">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl border border-slate-100">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold text-[#232B42]">
+            <h2 className="text-lg font-bold text-slate-900">
               {tr(lang, 'สร้างโปรเจ็คใหม่', 'Create New Project')}
             </h2>
             <p className="text-xs text-slate-400">
@@ -176,7 +176,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
           )}
 
           {savedTemplates.length > 0 && (
-            <div className="rounded-2xl border border-[#E6E2F5] bg-[#FAF9FF] p-3.5 space-y-2">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
               <div className="font-bold text-[var(--theme-sidebar)]">
                 {tr(lang, 'ใช้จากแม่แบบที่บันทึกไว้ (Saved Templates)', 'Start from a Saved Template')}
               </div>
@@ -395,10 +395,10 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl border border-slate-100">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl border border-slate-100">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold text-[#232B42]">
+            <h2 className="text-base font-bold text-slate-900">
               {tr(lang, 'แก้ไขข้อมูลโปรเจ็ค', 'Edit Project Details')}
             </h2>
             <p className="text-xs text-slate-400">
@@ -604,14 +604,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl border border-slate-100">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl border border-slate-100">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#3B5BDB]">
               <KeyRound className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232B42]">
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(lang, 'ตั้งค่าภาษา, AI API & ฐานข้อมูล SQLite', 'Language, AI API & SQLite Settings')}
               </h2>
               <p className="text-xs text-slate-400">
@@ -635,7 +635,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Display Language Selector */}
           <div>
             <label className="mb-1.5 flex items-center gap-1.5 font-bold text-slate-700">
-              <Globe className="h-3.5 w-3.5 text-[#232B42]" />
+              <Globe className="h-3.5 w-3.5 text-slate-900" />
               {tr(lang, 'ภาษาการแสดงผล (Display Language)', 'Display Language')}
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -923,14 +923,14 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-slate-100 bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--theme-panel)] text-[var(--theme-sidebar)]">
               <Layers className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232240]">
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(lang, 'กำหนดเฟสโปรเจ็ค (Custom Phases)', 'Manage Project Phases')}
               </h2>
               <p className="text-xs text-slate-400">
@@ -953,7 +953,7 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
         {/* Add New Phase Form */}
         <form
           onSubmit={(e) => void handleAdd(e)}
-          className="mb-5 space-y-3 rounded-2xl border border-[#E6E2F5] bg-[var(--theme-panel)]/70 p-4 text-xs"
+          className="mb-5 space-y-3 rounded-2xl border border-slate-200 bg-[var(--theme-panel)]/70 p-4 text-xs"
         >
           <div className="font-bold text-[var(--theme-sidebar)]">
             {tr(lang, '+ เพิ่มเฟสใหม่', '+ Add New Phase')}
@@ -1015,7 +1015,7 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
         {/* User-Defined Phases List (Editable, Reorderable, Deletable) */}
         <div className="space-y-2 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-[#232240]">
+            <span className="font-bold text-slate-900">
               {tr(lang, `เฟสของโปรเจ็คนี้ (${customPhases.length})`, `Project Phases (${customPhases.length})`)}
             </span>
             {customPhases.length > 0 && (
@@ -1030,7 +1030,7 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
           </div>
 
           {customPhases.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-[#FAF9FF] p-5 text-center text-slate-400">
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-slate-400">
               {tr(
                 lang,
                 'ยังไม่ได้กำหนดเฟสสำหรับโปรเจ็คนี้ — สามารถเพิ่มเฟสแรกของคุณจากฟอร์มด้านบนได้เลย',
@@ -1044,7 +1044,7 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
                 return (
                   <div
                     key={ph.id}
-                    className="rounded-2xl border border-[#ECEAF6] bg-[#FAF9FF] px-3.5 py-2.5"
+                    className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
                   >
                     {isEditing ? (
                       <div className="space-y-2">
@@ -1091,13 +1091,13 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
                     ) : (
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-slate-500 border border-[#ECEAF6]">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-slate-500 border border-slate-200">
                             {idx + 1}
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="truncate font-bold text-[#232240]">{ph.label}</span>
-                              <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-sidebar)] border border-[#E6E2F5]">
+                              <span className="truncate font-bold text-slate-900">{ph.label}</span>
+                              <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-sidebar)] border border-slate-200">
                                 {ph.shortLabel}
                               </span>
                             </div>
@@ -1116,7 +1116,7 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
                                 disabled={idx === 0}
                                 onClick={() => void movePhase(idx, -1)}
                                 title={tr(lang, 'เลื่อนขึ้น', 'Move up')}
-                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[#232240] disabled:opacity-25 transition"
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-900 disabled:opacity-25 transition"
                               >
                                 <ArrowUp className="h-3.5 w-3.5" />
                               </button>
@@ -1125,7 +1125,7 @@ export const ManagePhasesModal: React.FC<ManagePhasesModalProps> = ({
                                 disabled={idx === customPhases.length - 1}
                                 onClick={() => void movePhase(idx, 1)}
                                 title={tr(lang, 'เลื่อนลง', 'Move down')}
-                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[#232240] disabled:opacity-25 transition"
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-900 disabled:opacity-25 transition"
                               >
                                 <ArrowDown className="h-3.5 w-3.5" />
                               </button>

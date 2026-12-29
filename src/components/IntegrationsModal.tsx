@@ -140,14 +140,14 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-100 bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--theme-panel)] text-[var(--theme-sidebar)]">
               <BellRing className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232240]">
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(
                   lang,
                   'การเชื่อมต่อ & แจ้งเตือนทีม (Chat Webhook & Calendar .ics)',
@@ -201,8 +201,8 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({
         </div>
 
         {/* Section 2: Team Chat Webhook */}
-        <div className="space-y-3 rounded-2xl border border-[#ECEAF6] bg-[#FAF9FF] p-4 text-xs">
-          <div className="font-bold text-[#232240]">
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+          <div className="font-bold text-slate-900">
             {tr(
               lang,
               'แจ้งเตือนเข้ากลุ่มแชททีมอัตโนมัติ (Incoming Webhook)',
@@ -254,7 +254,7 @@ export const IntegrationsModal: React.FC<IntegrationsModalProps> = ({
                 {copied ? tr(lang, 'คัดลอกแล้ว!', 'Copied!') : tr(lang, 'คัดลอกข้อความ', 'Copy Digest')}
               </button>
             </div>
-            <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#ECEAF6] bg-white p-3 font-sans text-[11px] leading-relaxed text-slate-700">
+            <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-white p-3 font-sans text-[11px] leading-relaxed text-slate-700">
               {digestText}
             </pre>
           </div>

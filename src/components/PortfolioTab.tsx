@@ -231,7 +231,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
             <Layers className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[#232240]">
+            <h2 className="text-base font-bold text-slate-900">
               {tr(
                 lang,
                 'รายงานผู้บริหาร & พอร์ตโฟลิโอรวมทุกโปรเจ็ค (Executive Portfolio)',
@@ -263,7 +263,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
             type="button"
             disabled={projects.length === 0}
             onClick={handleExportExecutivePdf}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2DFEE] bg-white px-3.5 py-2 text-xs font-semibold text-[#232240] hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] disabled:opacity-40 transition"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2DFEE] bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] disabled:opacity-40 transition"
           >
             <Printer className="h-3.5 w-3.5" />
             {tr(lang, 'รายงานผู้บริหาร (PDF)', 'Executive PDF')}
@@ -284,7 +284,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
           <div className="text-[10.5px] font-bold uppercase text-slate-400">
             {tr(lang, 'โปรเจ็คทั้งหมด', 'Projects')}
           </div>
-          <div className="mt-1.5 text-2xl font-extrabold text-[#232240]">
+          <div className="mt-1.5 text-2xl font-extrabold text-slate-900">
             {summary.totalProjects}
           </div>
           <div className="mt-0.5 text-[10.5px] text-slate-400">
@@ -319,7 +319,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
           <div className="text-[10.5px] font-bold uppercase text-slate-400">
             {tr(lang, 'เวลาจริง / แผน', 'Time Logged')}
           </div>
-          <div className="mt-1.5 flex items-center gap-1 text-xl font-extrabold text-[#232240]">
+          <div className="mt-1.5 flex items-center gap-1 text-xl font-extrabold text-slate-900">
             <Timer className="h-4 w-4 shrink-0 text-[var(--theme-hero)]" />
             {summary.totalLoggedHours}h
           </div>
@@ -334,7 +334,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
           <div className="text-[10.5px] font-bold uppercase text-slate-400">
             {tr(lang, 'เลยกำหนด / Hold', 'Overdue / Hold')}
           </div>
-          <div className="mt-1.5 text-2xl font-extrabold text-[#F8566D]">
+          <div className="mt-1.5 text-2xl font-extrabold text-rose-600">
             {summary.totalOverdue}
             <span className="text-sm font-bold text-slate-400"> / {summary.totalHold}</span>
           </div>
@@ -361,7 +361,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
         <div className="soft-card p-5 space-y-3">
           <div className="flex items-center gap-2">
             <Coins className="h-4 w-4 text-[var(--theme-hero)]" />
-            <h3 className="text-sm font-bold text-[#232240]">
+            <h3 className="text-sm font-bold text-slate-900">
               {tr(
                 lang,
                 'สรุปยอดรวมงบประมาณและตัวเลขข้ามทุกโปรเจ็ค (Custom Fields Rollup)',
@@ -373,7 +373,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
             {summary.customFieldTotals.map((cf) => (
               <div
                 key={cf.key}
-                className="rounded-2xl border border-[#ECEAF6] bg-[#FAF9FF] p-4"
+                className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
               >
                 <div className="text-[11px] font-bold text-slate-500">{cf.name}</div>
                 <div className="mt-1 text-2xl font-extrabold text-[var(--theme-sidebar)]">
@@ -387,7 +387,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                     {cf.byProject.map((bp) => (
                       <span
                         key={bp.projectCode}
-                        className="rounded-full bg-white border border-[#ECEAF6] px-2 py-0.5 text-[10px] font-semibold text-slate-600"
+                        className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600"
                       >
                         {bp.projectCode}: {bp.value.toLocaleString()}
                       </span>
@@ -408,7 +408,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <BarChart3 className="h-4 w-4 text-[var(--theme-sidebar)]" />
-                <h3 className="text-sm font-bold text-[#232240]">
+                <h3 className="text-sm font-bold text-slate-900">
                   {tr(lang, 'เปรียบเทียบความคืบหน้า & เวลาทุกโปรเจ็ค', 'Project Progress & Time Comparison')}
                 </h3>
               </div>
@@ -422,10 +422,10 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                   key={row.id}
                   type="button"
                   onClick={() => void onSelectProject(row.id)}
-                  className="block w-full text-left rounded-2xl border border-[#F0EEF8] bg-[#FAF9FF] p-3 hover:border-[var(--theme-sidebar)] transition"
+                  className="block w-full text-left rounded-2xl border border-[#F0EEF8] bg-slate-50 p-3 hover:border-[var(--theme-sidebar)] transition"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-bold text-[#232240]">
+                    <span className="truncate font-bold text-slate-900">
                       <span className="mr-1.5 font-mono text-[10.5px] text-[var(--theme-sidebar)]">
                         {row.code}
                       </span>
@@ -468,7 +468,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-[var(--theme-sidebar)]" />
-                <h3 className="text-sm font-bold text-[#232240]">
+                <h3 className="text-sm font-bold text-slate-900">
                   {tr(lang, 'ภาระงานทีมข้ามทุกโปรเจ็ค (Team Workload)', 'Cross-Project Team Workload')}
                 </h3>
               </div>
@@ -499,7 +499,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                   return (
                     <div
                       key={w.person}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-[#F0EEF8] bg-[#FAF9FF] px-3.5 py-2.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-[#F0EEF8] bg-slate-50 px-3.5 py-2.5 text-xs"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
@@ -509,7 +509,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                           {w.person.slice(0, 2).toUpperCase()}
                         </span>
                         <div className="min-w-0">
-                          <div className="truncate font-bold text-[#232240]">{w.person}</div>
+                          <div className="truncate font-bold text-slate-900">{w.person}</div>
                           <div className="truncate text-[10.5px] text-slate-400">
                             {w.projectCodes.join(', ') || '-'} · ⏱ {w.loggedHours}h
                             {w.estimatedHours > 0 ? `/${w.estimatedHours}h` : ''}
@@ -518,7 +518,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <div className="text-right text-[11px]">
-                          <div className="font-bold text-[#232240]">
+                          <div className="font-bold text-slate-900">
                             {w.openTasks} {tr(lang, 'ค้าง', 'open')} · {w.doneTasks}{' '}
                             {tr(lang, 'เสร็จ', 'done')}
                           </div>
@@ -573,7 +573,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                       {phase?.shortLabel ?? (p.phase || tr(lang, 'ยังไม่กำหนดเฟส', 'No Phase'))}
                     </span>
                   </div>
-                  <h3 className="mt-1.5 text-sm font-bold text-[#232240]">{p.name}</h3>
+                  <h3 className="mt-1.5 text-sm font-bold text-slate-900">{p.name}</h3>
                   <p className="mt-0.5 text-xs text-slate-400">
                     {p.clientName || 'Internal'}
                     {p.techStack ? ` · ${p.techStack}` : ''}
@@ -581,7 +581,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                 </div>
 
                 <div className="text-right">
-                  <div className="text-lg font-extrabold text-[#232240]">
+                  <div className="text-lg font-extrabold text-slate-900">
                     {p.stats.healthScore}
                     <span className="text-xs font-medium text-slate-400">/100</span>
                   </div>

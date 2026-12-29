@@ -1206,7 +1206,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               `Manage ${tasks.length} tasks — List, Board, Timeline, 1-click complete & slide-over details`
             )}
           </p>
-          <h1 className="text-[28px] font-semibold tracking-tight text-[#232B42] leading-tight">
+          <h1 className="text-[28px] font-semibold tracking-tight text-slate-900 leading-tight">
             {tr(lang, 'จัดการงาน & มุมมองโปรเจ็ค', 'Tasks & Workspace')}
           </h1>
         </div>
@@ -1241,7 +1241,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
                     active
                       ? 'theme-btn-primary shadow-sm'
-                      : 'text-slate-600 hover:bg-white hover:text-[#232240]'
+                      : 'text-slate-600 hover:bg-white hover:text-slate-900'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -1268,7 +1268,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 type="button"
                 onClick={onOpenIntegrations}
                 title={tr(lang, 'แจ้งเตือนเข้ากลุ่มแชททีม (Teams / Slack / LINE)', 'Team Chat Webhook & Integrations')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E2F5] bg-[#FAF9FF] px-3 py-2 text-xs font-semibold text-[var(--theme-sidebar)] hover:bg-[var(--theme-panel)] transition"
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[var(--theme-sidebar)] hover:bg-[var(--theme-panel)] transition"
               >
                 <BellRing className="h-3.5 w-3.5" />
                 {tr(lang, 'แจ้งแชททีม', 'Notify Chat')}
@@ -1286,7 +1286,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             )}
             <button
               onClick={onOpenImportAnalyze}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5ECFA] bg-white px-3.5 py-2 text-xs font-medium text-[#232B42] hover:border-[#111C22] transition"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5ECFA] bg-white px-3.5 py-2 text-xs font-medium text-slate-900 hover:border-[#111C22] transition"
             >
               <FileUp className="h-3.5 w-3.5" />
               {tr(lang, 'นำเข้าเอกสาร', 'Import')}
@@ -1311,7 +1311,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <select
             value={phaseFilter}
             onChange={(e) => setPhaseFilter(e.target.value as ProjectPhase | 'all')}
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#232B42] focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
           >
             <option value="all">
               {tr(lang, `ทุกเฟส (${tasks.length})`, `All Phases (${tasks.length})`)}
@@ -1326,7 +1326,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <select
             value={ownerFilter}
             onChange={(e) => setOwnerFilter(e.target.value)}
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#232B42] focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
           >
             <option value="all">{tr(lang, 'ทุก Owner / ผู้รับผิดชอบ', 'All Owners')}</option>
             {ownerOptions.map((owner) => (
@@ -1342,7 +1342,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             onChange={(e) =>
               setStatusFilter(e.target.value as TaskStatus | 'all' | 'overdue')
             }
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#232B42] focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
           >
             <option value="all">{tr(lang, 'ทุกสถานะ', 'All Statuses')}</option>
             <option value="overdue">{tr(lang, 'เลยกำหนด (Overdue)', 'Overdue')}</option>
@@ -1356,7 +1356,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <select
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | 'all')}
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#232B42] focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
           >
             <option value="all">{tr(lang, 'ทุกระดับความสำคัญ', 'All Priorities')}</option>
             <option value="critical">{priorityLabel('critical', lang)}</option>
@@ -1797,7 +1797,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                           }
                         }}
                         placeholder={tr(lang, 'พิมพ์ชื่องานแล้วกด Enter...', 'Task title + Enter...')}
-                        className="w-full rounded-xl border border-[#111C22]/30 bg-white px-2.5 py-1.5 text-xs text-[#232B42] focus:border-[#4F81FF] focus:outline-none"
+                        className="w-full rounded-xl border border-[#111C22]/30 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
                       />
                       <div className="flex items-center gap-1.5">
                         <button
@@ -1816,7 +1816,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                             setQuickAddCol(null);
                             setQuickAddTitle('');
                           }}
-                          className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-500 hover:text-[#232B42]"
+                          className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -1829,7 +1829,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         setQuickAddCol(col.id);
                         setQuickAddTitle('');
                       }}
-                      className="flex w-full items-center justify-center gap-1 rounded-xl py-1.5 text-[11.5px] font-medium text-slate-500 hover:bg-white hover:text-[#232B42] transition"
+                      className="flex w-full items-center justify-center gap-1 rounded-xl py-1.5 text-[11.5px] font-medium text-slate-500 hover:bg-white hover:text-slate-900 transition"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       {tr(lang, 'เพิ่มงานด่วน', 'Quick add')}
@@ -1874,7 +1874,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           {phases.length === 0 && (
             <div className="soft-card flex flex-wrap items-center justify-between gap-3 p-5">
               <div>
-                <h3 className="text-sm font-bold text-[#232240]">
+                <h3 className="text-sm font-bold text-slate-900">
                   {tr(lang, 'ยังไม่ได้กำหนดเฟสสำหรับโปรเจ็คนี้', 'No Custom Phases Defined Yet')}
                 </h3>
                 <p className="text-xs text-slate-400">
@@ -2030,10 +2030,10 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={tr(lang, 'รายละเอียดงาน', 'Task Details')}
-            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[540px] flex-col border-l border-[#ECEAF6] bg-white shadow-2xl"
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[540px] flex-col border-l border-slate-200 bg-white shadow-2xl"
           >
             {/* Top Action Bar */}
-            <div className="flex items-center justify-between gap-2 border-b border-[#ECEAF6] px-5 py-3.5">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -2050,7 +2050,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                     editForm.status === 'done'
                       ? 'border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                      : 'border-[#E2DFEE] bg-white text-[#232240] hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
+                      : 'border-[#E2DFEE] bg-white text-slate-900 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
                   }`}
                 >
                   <span
@@ -2175,10 +2175,10 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   value={editForm.title}
                   onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
                   placeholder={tr(lang, 'ชื่องาน...', 'Task title...')}
-                  className={`w-full rounded-xl border border-transparent bg-transparent px-2 py-1.5 text-lg font-bold leading-snug transition hover:border-slate-200 hover:bg-[#FAF9FF] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none ${
+                  className={`w-full rounded-xl border border-transparent bg-transparent px-2 py-1.5 text-lg font-bold leading-snug transition hover:border-slate-200 hover:bg-slate-50 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none ${
                     editForm.status === 'done'
                       ? 'line-through text-slate-400'
-                      : 'text-[#232240]'
+                      : 'text-slate-900'
                   }`}
                 />
               </div>
@@ -2226,7 +2226,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         'หมายเหตุผู้อนุมัติ (ไม่บังคับ) เช่น ผ่านตามสเปก / แก้ไขหน้า 2...',
                         'Reviewer note (optional)...'
                       )}
-                      className="w-full rounded-xl border border-indigo-200/80 bg-white px-3 py-1.5 text-xs text-[#232240] focus:border-indigo-500 focus:outline-none"
+                      className="w-full rounded-xl border border-indigo-200/80 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
                     />
 
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -2261,7 +2261,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 )}
 
               {/* 2-Column Property Grid */}
-              <div className="divide-y divide-[#F3F1FA] rounded-2xl border border-[#ECEAF6] bg-[#FCFBFD] px-3.5">
+              <div className="divide-y divide-[#F3F1FA] rounded-2xl border border-slate-200 bg-[#FCFBFD] px-3.5">
                 {/* Owner */}
                 <div className="grid grid-cols-12 items-center gap-2 py-2.5">
                   <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
@@ -2273,7 +2273,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       value={editForm.owner}
                       onChange={(e) => setEditForm({ ...editForm, owner: e.target.value })}
                       placeholder={tr(lang, 'ระบุชื่อ Owner...', 'Assign owner...')}
-                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs font-medium text-[#232240] hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs font-medium text-slate-900 hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                     />
                   </div>
                 </div>
@@ -2289,7 +2289,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       value={editForm.assignee}
                       onChange={(e) => setEditForm({ ...editForm, assignee: e.target.value })}
                       placeholder={tr(lang, 'ระบุผู้ปฏิบัติงาน / ทีม...', 'Assign collaborator...')}
-                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs font-medium text-[#232240] hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs font-medium text-slate-900 hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                     />
                   </div>
                 </div>
@@ -2310,7 +2310,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         }
                         setEditForm({ ...editForm, phase: e.target.value as ProjectPhase });
                       }}
-                      className="w-full min-w-0 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                      className="w-full min-w-0 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                     >
                       <option value="">{tr(lang, '— ยังไม่ระบุเฟส —', '— No Phase —')}</option>
                       {phases.map((p) => (
@@ -2387,7 +2387,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       onChange={(e) =>
                         setEditForm({ ...editForm, status: e.target.value as TaskStatus })
                       }
-                      className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                      className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                     >
                       <option value="todo">{statusLabel('todo', lang)}</option>
                       <option value="pending">{statusLabel('pending', lang)}</option>
@@ -2409,7 +2409,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       onChange={(e) =>
                         setEditForm({ ...editForm, priority: e.target.value as TaskPriority })
                       }
-                      className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                      className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                     >
                       <option value="critical">{priorityLabel('critical', lang)}</option>
                       <option value="high">{priorityLabel('high', lang)}</option>
@@ -2433,7 +2433,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         type="date"
                         value={editForm.startDate}
                         onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
-                        className="w-full rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-[11.5px] text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                        className="w-full rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-[11.5px] text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                       />
                     </div>
                     <div>
@@ -2444,7 +2444,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         type="date"
                         value={editForm.dueDate}
                         onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })}
-                        className="w-full rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-[11.5px] text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                        className="w-full rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-[11.5px] text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -2460,7 +2460,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       value={editForm.tags}
                       onChange={(e) => setEditForm({ ...editForm, tags: e.target.value })}
                       placeholder={tr(lang, 'เช่น สำคัญ, ส่งมอบ (คั่นด้วยจุลภาค)', 'e.g. Priority, Delivery')}
-                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs text-[#232240] hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs text-slate-900 hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                     />
                   </div>
                 </div>
@@ -2587,7 +2587,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                                   </>
                                 )}
                               </button>
-                              <span className="rounded-full bg-white border border-[#ECEAF6] px-2.5 py-1 text-[11px] font-bold text-[#232240]">
+                              <span className="rounded-full bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-900">
                                 {formatMinutesAsDuration(totalLoggedMins)}
                                 {estMins > 0 ? ` / ${editForm.estimatedHours}h` : ''}
                               </span>
@@ -2609,7 +2609,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                                   }))
                                 }
                                 placeholder="0"
-                                className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-[#232240]"
+                                className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-900"
                               />
                               <button
                                 type="button"
@@ -2635,7 +2635,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                             </div>
 
                             {estMins > 0 && (
-                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEAF6]">
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                                 <div
                                   className={`h-full rounded-full transition-all ${
                                     isOverEst ? 'bg-rose-500' : 'bg-emerald-500'
@@ -2668,7 +2668,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                               customFields: { ...prev.customFields, [cf.id]: e.target.value },
                             }))
                           }
-                          className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                          className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                         >
                           <option value="">—</option>
                           {(cf.options ?? []).map((opt) => (
@@ -2688,7 +2688,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                             }))
                           }
                           placeholder={cf.type === 'number' ? '0' : '...'}
-                          className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs text-[#232240] hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                          className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs text-slate-900 hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                         />
                       )}
                     </div>
@@ -2716,7 +2716,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     'เพิ่มรายละเอียด ขั้นตอนการทำงาน หรือเงื่อนไขที่ต้องตรวจสอบ...',
                     'What is this task about? Add context, steps, or notes...'
                   )}
-                  className="w-full rounded-2xl border border-[#ECEAF6] bg-[#FCFBFD] px-3.5 py-2.5 text-xs leading-relaxed text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                  className="w-full rounded-2xl border border-slate-200 bg-[#FCFBFD] px-3.5 py-2.5 text-xs leading-relaxed text-slate-900 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -2732,7 +2732,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         `Attachments (${liveEditingTask.attachments?.length ?? 0})`
                       )}
                     </span>
-                    <label className="cursor-pointer inline-flex items-center gap-1 rounded-full border border-[#E2DFEE] bg-white px-3 py-1 text-[11px] font-semibold text-[#232240] hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition">
+                    <label className="cursor-pointer inline-flex items-center gap-1 rounded-full border border-[#E2DFEE] bg-white px-3 py-1 text-[11px] font-semibold text-slate-900 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition">
                       <Upload className="h-3 w-3" />
                       {tr(lang, 'อัปโหลดไฟล์/รูป', 'Upload File')}
                       <input
@@ -2757,7 +2757,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         return (
                           <div
                             key={att.id}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-[#ECEAF6] bg-[#FAF9FF] px-3 py-2"
+                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
                           >
                             <div className="flex min-w-0 items-center gap-2.5">
                               {isImage ? (
@@ -2767,7 +2767,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                                   className="h-9 w-9 shrink-0 rounded-lg object-cover border border-slate-200"
                                 />
                               ) : (
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white border border-[#ECEAF6] text-[var(--theme-sidebar)]">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white border border-slate-200 text-[var(--theme-sidebar)]">
                                   {att.kind === 'link' ? (
                                     <ExternalLink className="h-3.5 w-3.5" />
                                   ) : (
@@ -2776,7 +2776,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                                 </span>
                               )}
                               <div className="min-w-0">
-                                <div className="truncate text-xs font-semibold text-[#232240]">
+                                <div className="truncate text-xs font-semibold text-slate-900">
                                   {att.name}
                                 </div>
                                 <div className="text-[10px] text-slate-400">
@@ -2820,12 +2820,12 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   )}
 
                   {/* Add External Link Row */}
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#ECEAF6] bg-[#FCFBFD] p-2">
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-[#FCFBFD] p-2">
                     <input
                       value={attachLinkName}
                       onChange={(e) => setAttachLinkName(e.target.value)}
                       placeholder={tr(lang, 'ชื่อลิงก์ (เช่น Figma / Drive)', 'Link title')}
-                      className="w-36 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                      className="w-36 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                     />
                     <input
                       value={attachLinkUrl}
@@ -2837,7 +2837,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         }
                       }}
                       placeholder="https://drive.google.com/..."
-                      className="flex-1 min-w-[140px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+                      className="flex-1 min-w-[140px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                     />
                     <button
                       type="button"
@@ -2858,16 +2858,16 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     <ListChecks className="h-4 w-4 text-[var(--theme-sidebar)]" />
                     {tr(lang, 'งานย่อย (Sub-tasks)', 'Subtasks')}
                   </span>
-                  <span className="rounded-full bg-[#F5F4FB] px-2.5 py-0.5 text-[11px] font-bold text-[#232240]">
+                  <span className="rounded-full bg-[#F5F4FB] px-2.5 py-0.5 text-[11px] font-bold text-slate-900">
                     {editForm.subtasks.filter((s) => s.isCompleted).length}/{editForm.subtasks.length}
                   </span>
                 </div>
 
-                <div className="divide-y divide-[#F3F1FA] rounded-2xl border border-[#ECEAF6] bg-white">
+                <div className="divide-y divide-[#F3F1FA] rounded-2xl border border-slate-200 bg-white">
                   {editForm.subtasks.map((st, idx) => (
                     <div
                       key={st.id}
-                      className="flex items-center gap-2 px-3 py-2 hover:bg-[#FAF9FF] transition"
+                      className="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 transition"
                     >
                       <button
                         type="button"
@@ -2898,7 +2898,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                           }))
                         }
                         className={`flex-1 min-w-0 bg-transparent text-xs focus:outline-none ${
-                          st.isCompleted ? 'line-through text-slate-400' : 'text-[#232240]'
+                          st.isCompleted ? 'line-through text-slate-400' : 'text-slate-900'
                         }`}
                       />
                       <input
@@ -2945,7 +2945,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         }
                       }}
                       placeholder={tr(lang, 'เพิ่มงานย่อยใหม่แล้วกด Enter...', 'Add subtask + Enter...')}
-                      className="flex-1 min-w-0 bg-transparent text-xs text-[#232240] placeholder:text-slate-400 focus:outline-none"
+                      className="flex-1 min-w-0 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
                     />
                     <input
                       list="pm-team-owners"
@@ -2975,7 +2975,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               </div>
 
               {/* Comments & Activity Feed */}
-              <div className="space-y-2.5 border-t border-[#ECEAF6] pt-4">
+              <div className="space-y-2.5 border-t border-slate-200 pt-4">
                 <div className="flex items-center justify-between">
                   <div className="inline-flex rounded-full bg-[#F5F4FB] p-0.5 text-[11px]">
                     <button
@@ -2983,8 +2983,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       onClick={() => setDrawerFeedTab('comments')}
                       className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold transition ${
                         drawerFeedTab === 'comments'
-                          ? 'bg-white text-[#232240] shadow-2xs'
-                          : 'text-slate-500 hover:text-[#232240]'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       <MessageSquare className="h-3 w-3" />
@@ -2999,8 +2999,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       onClick={() => setDrawerFeedTab('activity')}
                       className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold transition ${
                         drawerFeedTab === 'activity'
-                          ? 'bg-white text-[#232240] shadow-2xs'
-                          : 'text-slate-500 hover:text-[#232240]'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       <Activity className="h-3 w-3" />
@@ -3016,7 +3016,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 {drawerFeedTab === 'comments' ? (
                   <div className="space-y-2.5">
                     {(liveEditingTask?.comments ?? []).length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-[#E6E2F5] bg-[#FCFBFD] p-3 text-center text-[11px] text-slate-400">
+                      <div className="rounded-xl border border-dashed border-slate-200 bg-[#FCFBFD] p-3 text-center text-[11px] text-slate-400">
                         {tr(
                           lang,
                           'ยังไม่มีความคิดเห็น — พิมพ์อัปเดตหรือแท็ก @ชื่อ เพื่อแจ้งทีมได้เลย',
@@ -3028,10 +3028,10 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         {(liveEditingTask?.comments ?? []).map((cmt) => (
                           <div
                             key={cmt.id}
-                            className="rounded-xl border border-[#ECEAF6] bg-[#FAF9FF] p-2.5"
+                            className="rounded-xl border border-slate-200 bg-slate-50 p-2.5"
                           >
                             <div className="flex items-center justify-between text-[10.5px]">
-                              <span className="font-bold text-[#232240]">{cmt.author}</span>
+                              <span className="font-bold text-slate-900">{cmt.author}</span>
                               <span className="text-slate-400">
                                 {new Date(cmt.createdAt).toLocaleString(
                                   lang === 'th' ? 'th-TH' : 'en-US'
@@ -3068,14 +3068,14 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     )}
 
                     {/* Post Comment Composer */}
-                    <div className="rounded-2xl border border-[#E6E2F5] bg-white p-2.5 space-y-2">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5 space-y-2">
                       <div className="flex items-center gap-2">
                         <input
                           list="pm-team-owners"
                           value={commentAuthor}
                           onChange={(e) => setCommentAuthor(e.target.value)}
                           placeholder={tr(lang, 'ชื่อผู้คอมเมนต์...', 'Your name...')}
-                          className="w-36 rounded-lg border border-slate-200 bg-[#FAF9FF] px-2 py-1 text-[11px] font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                          className="w-36 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-900 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                         />
                         <input
                           value={commentText}
@@ -3091,7 +3091,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                             'พิมพ์ความคิดเห็นหรือ @ชื่อ แล้วกด Enter...',
                             'Write a comment or @mention + Enter...'
                           )}
-                          className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-[#FAF9FF] px-2.5 py-1 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                          className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                         />
                         <button
                           type="button"
@@ -3108,18 +3108,18 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 ) : (
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                     {(liveEditingTask?.activities ?? []).length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-[#E6E2F5] bg-[#FCFBFD] p-3 text-center text-[11px] text-slate-400">
+                      <div className="rounded-xl border border-dashed border-slate-200 bg-[#FCFBFD] p-3 text-center text-[11px] text-slate-400">
                         {tr(lang, 'ยังไม่มีประวัติการเปลี่ยนแปลง', 'No activity recorded yet')}
                       </div>
                     ) : (
                       [...(liveEditingTask?.activities ?? [])].reverse().map((act) => (
                         <div
                           key={act.id}
-                          className="flex items-start justify-between gap-2 rounded-xl bg-[#FAF9FF] px-3 py-2 text-[11px]"
+                          className="flex items-start justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px]"
                         >
                           <div className="min-w-0">
-                            <span className="font-bold text-[#232240]">{act.actor}</span>{' '}
-                            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 border border-[#ECEAF6]">
+                            <span className="font-bold text-slate-900">{act.actor}</span>{' '}
+                            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 border border-slate-200">
                               {act.action}
                             </span>{' '}
                             {act.detail && (
@@ -3140,7 +3140,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             </form>
 
             {/* Sticky Footer */}
-            <div className="flex items-center justify-between border-t border-[#ECEAF6] bg-[#FAF9FD] px-5 py-3.5">
+            <div className="flex items-center justify-between border-t border-slate-200 bg-[#FAF9FD] px-5 py-3.5">
               <span className="text-[11px] text-slate-400">
                 {tr(lang, 'กด Esc เพื่อปิดแถบรายละเอียด', 'Press Esc to close')}
               </span>

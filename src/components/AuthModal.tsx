@@ -120,14 +120,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-100 bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--theme-panel)] text-[var(--theme-sidebar)]">
               <Shield className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232240]">
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(lang, 'บัญชีทีม & สิทธิ์การใช้งาน (Team Auth)', 'Team Accounts & Roles')}
               </h2>
               <p className="text-xs text-slate-400">
@@ -164,9 +164,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Currently Signed-In Card */}
         {authStatus.user && (
-          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[#ECEAF6] bg-[#FAF9FF] px-4 py-3 text-xs">
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
             <div>
-              <div className="font-bold text-[#232240]">
+              <div className="font-bold text-slate-900">
                 {authStatus.user.displayName}{' '}
                 <span className="font-normal text-slate-400">(@{authStatus.user.username})</span>
               </div>
@@ -200,7 +200,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   setError(null);
                 }}
                 className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-1.5 font-semibold transition ${
-                  mode === 'login' ? 'bg-white text-[#232240] shadow-2xs' : 'text-slate-500'
+                  mode === 'login' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
                 }`}
               >
                 <LogIn className="h-3.5 w-3.5" />
@@ -214,7 +214,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setError(null);
               }}
               className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-1.5 font-semibold transition ${
-                mode === 'register' ? 'bg-white text-[#232240] shadow-2xs' : 'text-slate-500'
+                mode === 'register' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
               }`}
             >
               <UserPlus className="h-3.5 w-3.5" />
@@ -237,7 +237,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="เช่น admin, nida, somchai"
-                className="w-full rounded-xl border border-slate-200 bg-[#FAF9FF] px-3 py-2 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -250,7 +250,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder={tr(lang, 'เช่น นิดา (PM)', 'e.g. Nida (PM)')}
-                  className="w-full rounded-xl border border-slate-200 bg-[#FAF9FF] px-3 py-2 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
                 />
               </div>
             )}
@@ -266,7 +266,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="อย่างน้อย 4 ตัวอักษร"
-                className="w-full rounded-xl border border-slate-200 bg-[#FAF9FF] px-3 py-2 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -278,7 +278,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <select
                   value={role}
                   onChange={(e) => setRole(e.target.value as UserRole)}
-                  className="w-full rounded-xl border border-slate-200 bg-[#FAF9FF] px-3 py-2 text-xs text-[#232240]"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
                 >
                   <option value="admin">Admin — จัดการทุกอย่างและผู้ใช้</option>
                   <option value="member">Member — สร้าง/แก้ไขงานและเอกสาร</option>
@@ -310,7 +310,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {/* Team Users List (visible to Admin) */}
         {users.length > 0 && (
           <div className="mt-5 border-t border-slate-100 pt-4 space-y-2 text-xs">
-            <div className="flex items-center gap-1.5 font-bold text-[#232240]">
+            <div className="flex items-center gap-1.5 font-bold text-slate-900">
               <Users className="h-4 w-4 text-[var(--theme-sidebar)]" />
               {tr(lang, `บัญชีผู้ใช้ในระบบ (${users.length})`, `Team Accounts (${users.length})`)}
             </div>
@@ -318,10 +318,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {users.map((u) => (
                 <div
                   key={u.id}
-                  className="flex items-center justify-between rounded-xl border border-[#ECEAF6] bg-[#FAF9FF] px-3 py-2"
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
                 >
                   <div>
-                    <span className="font-bold text-[#232240]">{u.displayName}</span>
+                    <span className="font-bold text-slate-900">{u.displayName}</span>
                     <span className="ml-1.5 text-slate-400">@{u.username}</span>
                     <span
                       className={`ml-2 rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase ${

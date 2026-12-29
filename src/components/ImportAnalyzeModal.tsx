@@ -199,7 +199,7 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-100 bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between bg-gradient-to-r from-[#456CF7] to-[#3B5BDB] px-6 py-4 text-white">
           <div className="flex items-center gap-3">
@@ -249,7 +249,7 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={(e) => void handleDrop(e)}
-                className={`flex flex-col items-center justify-center rounded-3xl border-2 border-dashed p-8 text-center transition ${
+                className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition ${
                   isDragging
                     ? 'border-[#4361EE] bg-[#EEF2FF]'
                     : 'border-slate-200 bg-[#F8FAFF] hover:border-blue-300'

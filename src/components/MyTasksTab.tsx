@@ -131,7 +131,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
       {
         id: 'overdue',
         title: tr(lang, 'เลยกำหนด (Overdue)', 'Overdue'),
-        accent: 'text-[#F8566D]',
+        accent: 'text-rose-600',
         badgeBg: 'bg-rose-50 text-rose-600 border-rose-200',
         items: overdue,
       },
@@ -204,13 +204,13 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
               'Personal cross-project workspace grouped automatically by urgency & due date'
             )}
           </p>
-          <h1 className="text-[28px] font-semibold tracking-tight text-[#232240] leading-tight">
+          <h1 className="text-[28px] font-semibold tracking-tight text-slate-900 leading-tight">
             {tr(lang, 'งานของฉัน (My Tasks)', 'My Tasks')}
           </h1>
         </div>
 
         {/* My Name Profile Selector */}
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#ECEAF6] bg-white px-3.5 py-2 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 shadow-2xs">
           <UserCheck className="h-4 w-4 text-[var(--theme-sidebar)]" />
           <span className="text-xs font-semibold text-slate-500">
             {tr(lang, 'แสดงงานของ:', 'Show tasks for:')}
@@ -220,7 +220,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
             value={myName}
             onChange={(e) => onChangeMyName(e.target.value)}
             placeholder={tr(lang, 'ทุกคน (พิมพ์ชื่อคุณเพื่อกรอง)', 'Everyone (type your name)')}
-            className="w-48 rounded-lg border border-slate-200 bg-[#FAF9FF] px-2.5 py-1 text-xs font-semibold text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+            className="w-48 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-900 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
           />
           <datalist id="my-tasks-people">
             {knownPeople.map((person) => (
@@ -246,28 +246,28 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
             <AlertCircle className="h-3.5 w-3.5" />
             {tr(lang, 'เลยกำหนด', 'Overdue')}
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-[#232240]">{overdueCount}</div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">{overdueCount}</div>
         </div>
         <div className="soft-card p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-600">
             <Clock className="h-3.5 w-3.5" />
             {tr(lang, 'ครบกำหนดวันนี้', 'Due Today')}
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-[#232240]">{todayCount}</div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">{todayCount}</div>
         </div>
         <div className="soft-card p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--theme-sidebar)]">
             <Calendar className="h-3.5 w-3.5" />
             {tr(lang, 'สัปดาห์นี้', 'This Week')}
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-[#232240]">{weekCount}</div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">{weekCount}</div>
         </div>
         <div className="soft-card p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-600">
             <CheckCircle2 className="h-3.5 w-3.5" />
             {tr(lang, 'เสร็จสิ้นแล้ว', 'Completed')}
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-[#232240]">{doneCount}</div>
+          <div className="mt-1 text-2xl font-extrabold text-slate-900">{doneCount}</div>
         </div>
       </div>
 
@@ -280,13 +280,13 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tr(lang, 'ค้นหางานข้ามทุกโปรเจ็ค...', 'Search tasks across all projects...')}
-              className="w-full rounded-full border border-[#ECEAF6] bg-[#FAF9FF] pl-8 pr-3 py-1.5 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
             />
           </div>
           <select
             value={projectFilter}
             onChange={(e) => setProjectFilter(e.target.value)}
-            className="rounded-full border border-[#ECEAF6] bg-[#FAF9FF] px-3 py-1.5 text-xs font-medium text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
           >
             <option value="all">
               {tr(lang, `ทุกโปรเจ็ค (${projects.length})`, `All Projects (${projects.length})`)}
@@ -310,7 +310,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
               placeholder={tr(lang, 'เพิ่มงานด่วนเข้าโปรเจ็ค...', 'Quick add a task to any project...')}
-              className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#232240] focus:border-[var(--theme-sidebar)] focus:outline-none"
+              className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
             />
             <select
               value={quickProjectId || projects[0]?.id || ''}
@@ -351,7 +351,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                 onClick={() =>
                   setCollapsed((prev) => ({ ...prev, [bucket.id]: !prev[bucket.id] }))
                 }
-                className="flex w-full items-center justify-between bg-[#FAF9FF] px-4 py-2.5 text-left hover:bg-[#F3F1FC] transition"
+                className="flex w-full items-center justify-between bg-slate-50 px-4 py-2.5 text-left hover:bg-[#F3F1FC] transition"
               >
                 <div className="flex items-center gap-2">
                   {isCollapsed ? (
@@ -369,7 +369,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
               </button>
 
               {!isCollapsed && (
-                <div className="divide-y divide-[#F2F0FA]">
+                <div className="divide-y divide-slate-200">
                   {bucket.items.length === 0 ? (
                     <div className="px-5 py-4 text-xs text-slate-400">
                       {tr(lang, 'ไม่มีงานในหมวดนี้', 'No tasks in this bucket')}
@@ -383,7 +383,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                       return (
                         <div
                           key={task.id}
-                          className="group flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-[#FAF9FF] transition text-xs"
+                          className="group flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-slate-50 transition text-xs"
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-2.5">
                             <button
@@ -412,7 +412,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                               type="button"
                               onClick={() => onOpenProjectTask(task.projectId, task.id)}
                               className={`truncate text-left font-semibold hover:text-[var(--theme-sidebar)] transition ${
-                                isDone ? 'line-through text-slate-400' : 'text-[#232240]'
+                                isDone ? 'line-through text-slate-400' : 'text-slate-900'
                               }`}
                             >
                               {task.title}

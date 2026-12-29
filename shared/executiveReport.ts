@@ -330,13 +330,13 @@ export function buildExecutiveReportHtml(
 <title>${escapeHtml(title)}</title>
 <style>
   body { font-family: 'Segoe UI', 'Noto Sans Thai', sans-serif; color: #1e293b; margin: 28px; }
-  h1 { margin: 0; color: #332687; font-size: 22px; }
+  h1 { margin: 0; color: #0f172a; font-size: 22px; letter-spacing: -0.01em; }
   .meta { color: #64748b; font-size: 12px; margin: 4px 0 20px; }
   .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 22px; }
   .kpi { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; background: #f8fafc; }
   .kpi-label { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; }
   .kpi-val { font-size: 20px; font-weight: 800; color: #0f172a; margin-top: 4px; }
-  h2 { font-size: 15px; color: #332687; border-bottom: 2px solid #eef2ff; padding-bottom: 6px; margin-top: 22px; }
+  h2 { font-size: 15px; color: #1e3a5f; border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; margin-top: 22px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
   th, td { border: 1px solid #e2e8f0; padding: 7px 9px; text-align: left; }
   th { background: #f1f5f9; font-weight: 700; color: #334155; }

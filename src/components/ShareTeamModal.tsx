@@ -203,16 +203,19 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
   const members = project.teamMembers ?? [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#232B42]/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-hidden rounded-[26px] border border-[#E5ECFA] bg-white shadow-2xl flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#E9EEFA] px-6 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B8BFF] to-[#8B6CF6] text-white shadow-sm">
-              <Users className="h-5 w-5" />
+            <div
+              style={{ backgroundColor: 'var(--theme-sidebar)' }}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-white shadow-xs"
+            >
+              <Users className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#232B42]">
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(lang, 'แชร์โปรเจ็คกับทีม', 'Share with Team')}
               </h2>
               <p className="text-xs text-slate-400">
@@ -260,7 +263,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   active
                     ? 'bg-[#4F81FF] text-white shadow-xs'
-                    : 'text-slate-500 hover:bg-white hover:text-[#232B42]'
+                    : 'text-slate-500 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -291,7 +294,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                     }`}
                   />
                   <div>
-                    <div className="font-bold text-[#232B42]">
+                    <div className="font-bold text-slate-900">
                       {tr(lang, 'แก้ไขร่วมกัน (Collaborate)', 'Collaborate (Can Edit)')}
                     </div>
                     <p className="mt-0.5 text-[11px] text-slate-500">
@@ -319,7 +322,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                     }`}
                   />
                   <div>
-                    <div className="font-bold text-[#232B42]">
+                    <div className="font-bold text-slate-900">
                       {tr(lang, 'ดูอย่างเดียว (Read-Only)', 'View Only (Read-Only)')}
                     </div>
                     <p className="mt-0.5 text-[11px] text-slate-500">
@@ -350,7 +353,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
               {/* Primary LAN / Wi-Fi Share Card */}
               <div className="rounded-2xl border border-[#DCE6FF] bg-[#F5F8FF] p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-[#232B42]">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
                     <Wifi className="h-4 w-4 text-[#4F81FF]" />
                     {tr(lang, 'ลิงก์แชร์สำหรับทีมในวง Wi-Fi / LAN เดียวกัน', 'Office Wi-Fi / LAN Team Link')}
                   </span>
@@ -366,7 +369,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                     readOnly
                     value={primaryShareUrl}
                     onFocus={(e) => e.currentTarget.select()}
-                    className="flex-1 rounded-xl border border-[#DCE6FF] bg-white px-3 py-2 font-mono text-[11.5px] text-[#232B42] focus:border-[#4F81FF] focus:outline-none"
+                    className="flex-1 rounded-xl border border-[#DCE6FF] bg-white px-3 py-2 font-mono text-[11.5px] text-slate-900 focus:border-[#4F81FF] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -419,7 +422,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                   <div className="text-[10.5px] font-semibold text-slate-400">
                     {tr(lang, 'ลิงก์บนเครื่องนี้ (Localhost)', 'Local Machine URL')}
                   </div>
-                  <div className="truncate font-mono text-[11.5px] text-[#232B42]">
+                  <div className="truncate font-mono text-[11.5px] text-slate-900">
                     {localShareUrl}
                   </div>
                 </div>
@@ -434,7 +437,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
 
               {/* Helpful Tips for Firewall & Internet Sharing */}
               <div className="rounded-2xl border border-[#E9EEFA] bg-[#FAFBFF] p-3.5 text-[11px] text-slate-500 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold text-[#232B42]">
+                <div className="flex items-center gap-1.5 font-bold text-slate-900">
                   <Globe className="h-3.5 w-3.5 text-[#4F81FF]" />
                   {tr(lang, 'คำแนะนำเพิ่มเติมสำหรับการแชร์กับทีม', 'Team Sharing Tips')}
                 </div>
@@ -473,7 +476,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                   }}
                   className="rounded-2xl border border-[#E5ECFA] bg-[#F8FAFF] p-3.5 space-y-2.5"
                 >
-                  <div className="flex items-center gap-1.5 font-bold text-[#232B42]">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-900">
                     <UserPlus className="h-4 w-4 text-[#4F81FF]" />
                     {tr(lang, 'เพิ่มสมาชิกเข้าทีมโปรเจ็คนี้', 'Add Team Member')}
                   </div>
@@ -483,19 +486,19 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                       value={memberName}
                       onChange={(e) => setMemberName(e.target.value)}
                       placeholder={tr(lang, 'ชื่อสมาชิก * เช่น สมชาย', 'Name * e.g. Alex')}
-                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-[#232B42] focus:border-[#4F81FF] focus:outline-none"
+                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
                     />
                     <input
                       value={memberRole}
                       onChange={(e) => setMemberRole(e.target.value)}
                       placeholder={tr(lang, 'บทบาท เช่น PM / Designer', 'Role e.g. PM / Dev')}
-                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-[#232B42] focus:border-[#4F81FF] focus:outline-none"
+                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
                     />
                     <input
                       value={memberContact}
                       onChange={(e) => setMemberContact(e.target.value)}
                       placeholder={tr(lang, 'อีเมล / LINE (ไม่บังคับ)', 'Email / Contact (optional)')}
-                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-[#232B42] focus:border-[#4F81FF] focus:outline-none"
+                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -569,7 +572,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="truncate text-xs font-bold text-[#232B42]">
+                              <span className="truncate text-xs font-bold text-slate-900">
                                 {m.name}
                               </span>
                               {m.role && (
@@ -606,7 +609,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
           {modalTab === 'summary' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-[#232B42]">
+                <span className="font-bold text-slate-900">
                   {tr(lang, 'ข้อความสรุปพร้อมส่งเข้า LINE / Teams / Slack', 'Ready-to-paste Status Summary')}
                 </span>
                 <button
@@ -627,7 +630,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                   )}
                 </button>
               </div>
-              <pre className="whitespace-pre-wrap rounded-2xl border border-[#DCE6FF] bg-[#F7F9FE] p-4 font-sans text-xs leading-relaxed text-[#232B42]">
+              <pre className="whitespace-pre-wrap rounded-2xl border border-[#DCE6FF] bg-[#F7F9FE] p-4 font-sans text-xs leading-relaxed text-slate-900">
                 {summaryText}
               </pre>
             </div>

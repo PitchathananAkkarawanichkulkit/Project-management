@@ -923,37 +923,42 @@ export function App() {
     : 0;
 
   return (
-    <div className="ambient-canvas flex h-[100dvh] w-screen overflow-hidden text-[#232240]">
-      {/* === LEFT SOLID COLORED SIDEBAR (Desktop & Tablet md+) === */}
+    <div className="ambient-canvas flex h-[100dvh] w-screen overflow-hidden text-slate-900">
+      {/* === LEFT EXECUTIVE SIDEBAR (Desktop & Tablet md+) === */}
       <aside
         style={{ backgroundColor: 'var(--theme-sidebar)' }}
-        className={`relative z-30 hidden md:flex h-full shrink-0 flex-col justify-between py-5 text-white transition-all duration-200 ${
-          sidebarExpanded ? 'w-[222px]' : 'w-[80px]'
+        className={`relative z-30 hidden md:flex h-full shrink-0 flex-col justify-between border-r border-white/10 py-4 text-white transition-all duration-200 ${
+          sidebarExpanded ? 'w-[228px]' : 'w-[72px]'
         }`}
       >
         <div>
           {/* Top Brand Mark + Expand/Collapse Button */}
           <div
-            className={`mb-7 flex items-center ${
+            className={`mb-5 flex items-center border-b border-white/10 pb-4 ${
               sidebarExpanded ? 'justify-between px-4' : 'flex-col gap-2.5 px-2'
             }`}
           >
             <button
               type="button"
               onClick={() => setActiveTab('overview')}
-              className="flex items-center gap-2 text-left focus:outline-none"
+              className="flex items-center gap-2.5 text-left focus:outline-none"
               title="Project Management"
             >
               <span
-                style={{ backgroundColor: 'var(--theme-hero)' }}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold text-white shadow-md"
+                style={{ backgroundColor: 'var(--theme-accent)' }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold tracking-tight text-white shadow-xs ring-1 ring-white/15"
               >
                 PM
               </span>
               {sidebarExpanded && (
-                <span className="truncate text-sm font-bold tracking-tight text-white">
-                  Project Hub
-                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-[13px] font-semibold tracking-tight text-white leading-tight">
+                    Project Hub
+                  </div>
+                  <div className="truncate text-[10px] font-medium text-slate-400">
+                    Enterprise Suite
+                  </div>
+                </div>
               )}
             </button>
 
@@ -965,18 +970,18 @@ export function App() {
                   ? tr(lang, 'ย่อแถบเมนู (ไอคอนอย่างเดียว)', 'Collapse sidebar')
                   : tr(lang, 'กางแถบเมนู (แสดงชื่อเมนู)', 'Expand sidebar')
               }
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/85 hover:bg-white/20 hover:text-white transition"
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white transition"
             >
               {sidebarExpanded ? (
-                <PanelLeftClose className="h-4 w-4" />
+                <PanelLeftClose className="h-3.5 w-3.5" />
               ) : (
-                <PanelLeftOpen className="h-4 w-4" />
+                <PanelLeftOpen className="h-3.5 w-3.5" />
               )}
             </button>
           </div>
 
-          {/* Primary Nav Items with Curved White Cutout Active Tab */}
-          <nav className="space-y-1.5 pl-3">
+          {/* Primary Nav Items — Structured Executive Highlight */}
+          <nav className="space-y-1 px-2.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -988,16 +993,16 @@ export function App() {
                   title={item.label}
                   className={`relative flex w-full items-center transition ${
                     sidebarExpanded
-                      ? 'justify-between gap-2 py-3 pl-4 pr-4'
-                      : 'justify-center py-3.5 pr-3 pl-3'
+                      ? 'justify-between gap-2 py-2.5 pl-3 pr-2.5'
+                      : 'justify-center py-2.5 px-2'
                   } ${
                     active
-                      ? 'sidebar-active-cutout font-bold'
-                      : 'rounded-l-full text-white/75 hover:bg-white/10 hover:text-white'
+                      ? 'sidebar-active-item font-semibold'
+                      : 'rounded-lg text-slate-300 hover:bg-white/8 hover:text-white'
                   }`}
                 >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <Icon className="h-[19px] w-[19px] shrink-0" />
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className="h-[17px] w-[17px] shrink-0" />
                     {sidebarExpanded && <span className="truncate text-xs">{item.label}</span>}
                   </span>
 
@@ -1010,9 +1015,9 @@ export function App() {
                       }
                       className={`${
                         sidebarExpanded
-                          ? 'flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold'
-                          : 'absolute right-2.5 top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold'
-                      } ${active ? '' : 'bg-[#FFA400] text-white'}`}
+                          ? 'flex h-5 min-w-[20px] items-center justify-center rounded-md px-1.5 text-[10px] font-semibold tabular-nums'
+                          : 'absolute right-1.5 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-md px-1 text-[9px] font-semibold tabular-nums'
+                      } ${active ? '' : 'bg-white/15 text-slate-100'}`}
                     >
                       {item.badge > 99 ? '99+' : item.badge}
                     </span>
@@ -1022,16 +1027,16 @@ export function App() {
             })}
 
             {bundle && (
-              <div className="my-3 mr-3 border-t border-white/15 pt-3 space-y-1.5">
+              <div className="my-3 border-t border-white/10 pt-3 space-y-1">
                 <button
                   type="button"
                   onClick={() => setShowManagePhasesModal(true)}
                   title={tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
-                  className={`flex w-full items-center rounded-l-full text-white/75 hover:bg-white/10 hover:text-white transition ${
-                    sidebarExpanded ? 'gap-3 py-2.5 pl-4 pr-4 text-xs' : 'justify-center py-3 pr-3 pl-3'
+                  className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/8 hover:text-white transition ${
+                    sidebarExpanded ? 'gap-2.5 py-2 pl-3 pr-2.5 text-xs' : 'justify-center py-2.5 px-2'
                   }`}
                 >
-                  <Layers className="h-[18px] w-[18px] shrink-0" />
+                  <Layers className="h-[17px] w-[17px] shrink-0" />
                   {sidebarExpanded && (
                     <span className="truncate">{tr(lang, 'จัดการเฟส', 'Phases')}</span>
                   )}
@@ -1040,11 +1045,11 @@ export function App() {
                   type="button"
                   onClick={() => openImportAnalyze()}
                   title={tr(lang, 'นำเข้าเอกสาร Excel/PDF/Word', 'Import Files')}
-                  className={`flex w-full items-center rounded-l-full text-white/75 hover:bg-white/10 hover:text-white transition ${
-                    sidebarExpanded ? 'gap-3 py-2.5 pl-4 pr-4 text-xs' : 'justify-center py-3 pr-3 pl-3'
+                  className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/8 hover:text-white transition ${
+                    sidebarExpanded ? 'gap-2.5 py-2 pl-3 pr-2.5 text-xs' : 'justify-center py-2.5 px-2'
                   }`}
                 >
-                  <FileUp className="h-[18px] w-[18px] shrink-0" />
+                  <FileUp className="h-[17px] w-[17px] shrink-0" />
                   {sidebarExpanded && (
                     <span className="truncate">{tr(lang, 'นำเข้าเอกสาร', 'Import')}</span>
                   )}
@@ -1054,17 +1059,17 @@ export function App() {
           </nav>
         </div>
 
-        {/* Bottom Settings Button on Colored Sidebar */}
-        <div className="pl-3">
+        {/* Bottom Settings Button on Executive Sidebar */}
+        <div className="border-t border-white/10 px-2.5 pt-3">
           <button
             type="button"
             onClick={() => setShowSettingsModal(true)}
             title={tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & DB')}
-            className={`flex w-full items-center rounded-l-full text-white/75 hover:bg-white/10 hover:text-white transition ${
-              sidebarExpanded ? 'gap-3 py-2.5 pl-4 pr-4 text-xs' : 'justify-center py-3 pr-3 pl-3'
+            className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/8 hover:text-white transition ${
+              sidebarExpanded ? 'gap-2.5 py-2 pl-3 pr-2.5 text-xs' : 'justify-center py-2.5 px-2'
             }`}
           >
-            <Settings className="h-[19px] w-[19px] shrink-0" />
+            <Settings className="h-[17px] w-[17px] shrink-0" />
             {sidebarExpanded && (
               <span className="truncate">{tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & DB')}</span>
             )}
@@ -1073,11 +1078,11 @@ export function App() {
       </aside>
 
       {/* === RIGHT MAIN COLUMN (Top Header + Main Workspace) === */}
-      <div className="flex flex-1 min-w-0 flex-col bg-white overflow-hidden">
+      <div className="flex flex-1 min-w-0 flex-col bg-slate-50 overflow-hidden">
         {isReadOnly && (
           <div
             style={{ backgroundColor: 'var(--theme-sidebar)' }}
-            className="flex shrink-0 items-center justify-center gap-2 px-4 py-1.5 text-[11.5px] font-semibold text-white"
+            className="flex shrink-0 items-center justify-center gap-2 px-4 py-1.5 text-[11.5px] font-medium text-white"
           >
             <Eye className="h-3.5 w-3.5" />
             <span>
@@ -1090,34 +1095,34 @@ export function App() {
           </div>
         )}
 
-        {/* === CLEAN WHITE TOP HEADER BAR === */}
-        <header className="relative z-30 flex h-[60px] md:h-[68px] shrink-0 items-center justify-between gap-2 md:gap-3 border-b border-[#F2F0FA] px-3 md:px-6">
-          {/* Left: Mobile Menu Button + Project Selector Pill + Countdown & Health */}
+        {/* === FORMAL WHITE TOP HEADER BAR === */}
+        <header className="relative z-30 flex h-[58px] md:h-[60px] shrink-0 items-center justify-between gap-2 md:gap-3 border-b border-slate-200 bg-white px-3 md:px-6">
+          {/* Left: Mobile Menu Button + Project Selector + Countdown & Health */}
           <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setShowMobileDrawer(true)}
               aria-label="Open menu"
               style={{ backgroundColor: 'var(--theme-sidebar)' }}
-              className="flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+              className="flex md:hidden h-8.5 w-8.5 shrink-0 items-center justify-center rounded-lg text-white"
             >
-              <Menu className="h-4.5 w-4.5" />
+              <Menu className="h-4 w-4" />
             </button>
             {bundle ? (
               <>
-                <div className="flex items-center gap-1.5 rounded-full border border-[#ECEAF6] bg-[#FAF9FF] px-2.5 py-1.5">
+                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1">
                   <span
-                    style={{ backgroundColor: 'var(--theme-hero)' }}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                    style={{ backgroundColor: 'var(--theme-sidebar)' }}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
                   >
                     {bundle.project.code.slice(0, 2)}
                   </span>
-                  <div className="relative min-w-0 max-w-[180px]">
+                  <div className="relative min-w-0 max-w-[185px]">
                     <select
                       value={bundle.project.id}
                       onChange={(e) => void handleSelectProject(e.target.value)}
                       title={bundle.project.name}
-                      className="w-full appearance-none bg-transparent pr-5 text-xs font-semibold text-[#232240] focus:outline-none cursor-pointer truncate"
+                      className="w-full appearance-none bg-transparent pr-5 text-xs font-semibold text-slate-900 focus:outline-none cursor-pointer truncate"
                     >
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -1131,22 +1136,22 @@ export function App() {
                     type="button"
                     onClick={() => setShowCreateModal(true)}
                     title={tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
-                    className="theme-btn-primary flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                    className="theme-btn-primary flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
                 {/* Project Countdown & Health Pill */}
-                <div className="hidden 2xl:flex items-center gap-2 rounded-full border border-[#ECEAF6] bg-white px-3 py-1.5 text-[11px] font-medium text-slate-600">
+                <div className="hidden 2xl:flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 tabular-nums">
                   <span className="inline-flex items-center gap-1">
                     <CalendarClock
                       className={`h-3.5 w-3.5 ${
                         daysToTarget !== null && daysToTarget < 0
-                          ? 'text-[#F8566D]'
+                          ? 'text-rose-600'
                           : daysToTarget !== null && daysToTarget <= 7
-                          ? 'text-[#FFA400]'
-                          : 'text-[#6FD3EA]'
+                          ? 'text-amber-600'
+                          : 'text-slate-500'
                       }`}
                     />
                     {daysToTarget !== null ? (
@@ -1155,7 +1160,7 @@ export function App() {
                           {tr(lang, `เหลือ ${daysToTarget} วัน`, `${daysToTarget}d left`)}
                         </span>
                       ) : (
-                        <span className="font-bold text-[#F8566D]">
+                        <span className="font-semibold text-rose-600">
                           {tr(
                             lang,
                             `เลยเป้า ${Math.abs(daysToTarget)} วัน`,
@@ -1174,13 +1179,13 @@ export function App() {
                     <HeartPulse
                       className={`h-3.5 w-3.5 ${
                         bundle.project.stats.healthScore >= 80
-                          ? 'text-emerald-500'
+                          ? 'text-emerald-600'
                           : bundle.project.stats.healthScore >= 60
-                          ? 'text-[#FFA400]'
-                          : 'text-[#F8566D]'
+                          ? 'text-amber-600'
+                          : 'text-rose-600'
                       }`}
                     />
-                    <strong className="text-[#232240]">{bundle.project.stats.healthScore}</strong>
+                    <strong className="text-slate-900">{bundle.project.stats.healthScore}</strong>
                     /100
                   </span>
                 </div>
@@ -1189,7 +1194,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowCreateModal(true)}
-                className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold shadow-sm"
+                className="theme-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-2xs"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
                 {tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
@@ -1197,9 +1202,9 @@ export function App() {
             )}
           </div>
 
-          {/* Center: Compact Search + PM Focus Quick Pills */}
+          {/* Center: Compact Search + PM Focus Segmented Control */}
           <div className="hidden lg:flex items-center gap-2">
-            <div className="flex items-center rounded-full border border-[#ECEAF6] bg-[#FAF9FF] px-3.5 py-1.5 w-52 focus-within:border-[var(--theme-sidebar)] focus-within:bg-white transition">
+            <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1.5 w-52 focus-within:border-slate-400 focus-within:bg-white transition">
               <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
               <input
                 ref={searchInputRef}
@@ -1211,54 +1216,53 @@ export function App() {
                   }
                 }}
                 placeholder={tr(lang, 'ค้นหางาน, Owner... (กด /)', 'Search tasks... (press /)')}
-                className="w-full bg-transparent pl-2 text-xs text-[#232240] placeholder:text-slate-400 focus:outline-none"
+                className="w-full bg-transparent pl-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
               />
             </div>
 
-            {(
-              [
-                { id: 'all', label: tr(lang, 'ทั้งหมด', 'All'), count: undefined },
-                { id: 'due_soon', label: tr(lang, '7 วัน', '7d'), count: dueSoonCount },
-                { id: 'attention', label: tr(lang, 'เลยกำหนด/Hold', 'Hold'), count: attentionCount },
-              ] as Array<{ id: DashboardFocus; label: string; count?: number }>
-            ).map((item) => {
-              const active = activeTab === 'overview' && dashboardFocus === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setDashboardFocus(item.id);
-                    if (activeTab !== 'overview') setActiveTab('overview');
-                  }}
-                  style={active ? { backgroundColor: 'var(--theme-sidebar)' } : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? 'text-white shadow-xs'
-                      : 'border border-[#ECEAF6] bg-white text-slate-600 hover:border-[var(--theme-sidebar)]'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {item.count !== undefined && item.count > 0 && (
-                    <span
-                      className={`rounded-full px-1.5 text-[10px] font-bold ${
-                        active
-                          ? 'bg-white/25 text-white'
-                          : item.id === 'attention'
-                          ? 'bg-rose-50 text-[#F8566D]'
-                          : 'bg-amber-50 text-amber-700'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5">
+              {(
+                [
+                  { id: 'all', label: tr(lang, 'ทั้งหมด', 'All'), count: undefined },
+                  { id: 'due_soon', label: tr(lang, '7 วัน', '7d'), count: dueSoonCount },
+                  { id: 'attention', label: tr(lang, 'เลยกำหนด/Hold', 'Hold'), count: attentionCount },
+                ] as Array<{ id: DashboardFocus; label: string; count?: number }>
+              ).map((item) => {
+                const active = activeTab === 'overview' && dashboardFocus === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setDashboardFocus(item.id);
+                      if (activeTab !== 'overview') setActiveTab('overview');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      active
+                        ? 'bg-white text-slate-900 font-semibold shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {item.count !== undefined && item.count > 0 && (
+                      <span
+                        className={`rounded px-1 text-[10px] font-semibold tabular-nums ${
+                          item.id === 'attention'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Right: Install PWA + Team Auth/DB + Share + Theme Customizer + TH/EN + Bell + Settings + Avatar */}
-          <div className="flex items-center gap-1.5 md:gap-2">
+          {/* Right: Team Auth/DB + Install PWA + Share + Theme Customizer + TH/EN + Bell + Avatar */}
+          <div className="flex items-center gap-1.5">
             {authStatus.dbEngine === 'mssql' && (
               <button
                 type="button"
@@ -1268,9 +1272,10 @@ export function App() {
                   'Microsoft SQL Server เชื่อมต่อแล้ว · คลิกเพื่อจัดการบัญชีทีม & สิทธิ์',
                   'Microsoft SQL Server connected · Click to manage team accounts & roles'
                 )}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100 transition"
               >
-                <Shield className="h-3.5 w-3.5" />
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <Shield className="h-3.5 w-3.5 text-slate-500" />
                 <span>
                   {authStatus.user
                     ? `${authStatus.user.displayName} (${authStatus.user.role})`
@@ -1283,10 +1288,10 @@ export function App() {
                 type="button"
                 onClick={() => void handleInstallPwa()}
                 title={tr(lang, 'ติดตั้งเป็นแอปบนเครื่อง / มือถือ (PWA)', 'Install as App (PWA)')}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-600 hover:text-white transition"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
               >
-                <Smartphone className="h-3.5 w-3.5" />
-                <span>{tr(lang, 'ติดตั้งแอป', 'Install App')}</span>
+                <Smartphone className="h-3.5 w-3.5 text-slate-500" />
+                <span>{tr(lang, 'ติดตั้งแอป', 'Install')}</span>
               </button>
             )}
             {/* Share with Team Button */}
@@ -1295,19 +1300,19 @@ export function App() {
                 type="button"
                 onClick={() => setShowShareModal(true)}
                 title={tr(lang, 'แชร์โปรเจ็คกับทีม & ซิงก์เรียลไทม์', 'Share with Team')}
-                className="theme-btn-accent inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-xs"
+                className="theme-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-2xs"
               >
                 <Share2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{tr(lang, 'แชร์', 'Share')}</span>
+                <span className="hidden sm:inline">{tr(lang, 'แชร์ทีม', 'Share')}</span>
                 {onlineCount > 1 && (
-                  <span className="rounded-full bg-white/25 px-1.5 text-[10px] font-bold">
+                  <span className="rounded bg-white/20 px-1.5 text-[10px] font-semibold tabular-nums">
                     {onlineCount}
                   </span>
                 )}
               </button>
             )}
 
-            {/* 🎨 LIVE THEME COLOR CUSTOMIZER POPOVER */}
+            {/* LIVE THEME COLOR CUSTOMIZER POPOVER */}
             <div className="relative">
               <button
                 type="button"
@@ -1317,35 +1322,35 @@ export function App() {
                   setShowProfileMenu(false);
                 }}
                 title={tr(lang, 'ปรับสีธีม (Theme Customizer)', 'Customize Theme Colors')}
-                className="panze-icon-btn h-9 w-9"
+                className="panze-icon-btn h-8.5 w-8.5"
               >
                 <Palette className="h-4 w-4" />
               </button>
 
               {showThemePopover && (
-                <div className="absolute right-0 top-11 z-50 w-80 rounded-3xl border border-[#ECEAF6] bg-white p-4 shadow-2xl text-xs space-y-3.5">
+                <div className="absolute right-0 top-10 z-50 w-80 rounded-xl border border-slate-200 bg-white p-4 shadow-xl text-xs space-y-3.5">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                    <div className="flex items-center gap-1.5 font-bold text-[#232240]">
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                       <Palette className="h-4 w-4" style={{ color: 'var(--theme-sidebar)' }} />
-                      {tr(lang, 'ปรับสีธีม (Theme Colors)', 'Theme Color Customizer')}
+                      {tr(lang, 'ปรับสีธีมองค์กร (Theme)', 'Corporate Theme')}
                     </div>
                     <button
                       type="button"
                       onClick={() => handleUpdateTheme({ ...THEME_PRESETS[0] })}
-                      title={tr(lang, 'รีเซ็ตเป็นธีมต้นฉบับ', 'Reset to default')}
-                      className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 hover:bg-slate-200"
+                      title={tr(lang, 'รีเซ็ตเป็นธีมมาตรฐาน', 'Reset to default')}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 hover:bg-slate-100"
                     >
                       <RotateCcw className="h-3 w-3" />
                       {tr(lang, 'รีเซ็ต', 'Reset')}
                     </button>
                   </div>
 
-                  {/* 6 Curated Presets */}
+                  {/* 6 Curated Executive Presets */}
                   <div>
-                    <div className="mb-2 text-[11px] font-semibold text-slate-400">
-                      {tr(lang, 'ชุดสีสำเร็จรูป (คลิกเปลี่ยนทันที)', 'Theme Presets')}
+                    <div className="mb-2 text-[11px] font-semibold text-slate-500">
+                      {tr(lang, 'ชุดสีมาตรฐานองค์กร', 'Executive Presets')}
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {THEME_PRESETS.map((preset) => {
                         const isSelected = theme.presetId === preset.presetId;
                         return (
@@ -1353,23 +1358,23 @@ export function App() {
                             key={preset.presetId}
                             type="button"
                             onClick={() => handleUpdateTheme({ ...preset })}
-                            className={`flex items-center gap-2 rounded-2xl border p-2 text-left transition ${
+                            className={`flex items-center gap-2 rounded-lg border p-2 text-left transition ${
                               isSelected
-                                ? 'border-[var(--theme-sidebar)] bg-[var(--theme-panel)] font-bold text-[#232240]'
-                                : 'border-slate-100 bg-white text-slate-600 hover:border-slate-300'
+                                ? 'border-slate-900 bg-slate-50 font-semibold text-slate-900'
+                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                             }`}
                           >
                             <span className="flex shrink-0 -space-x-1">
                               <span
-                                className="h-4 w-4 rounded-full ring-1 ring-white"
+                                className="h-3.5 w-3.5 rounded-full ring-1 ring-white"
                                 style={{ backgroundColor: preset.sidebar }}
                               />
                               <span
-                                className="h-4 w-4 rounded-full ring-1 ring-white"
+                                className="h-3.5 w-3.5 rounded-full ring-1 ring-white"
                                 style={{ backgroundColor: preset.hero }}
                               />
                               <span
-                                className="h-4 w-4 rounded-full ring-1 ring-white"
+                                className="h-3.5 w-3.5 rounded-full ring-1 ring-white"
                                 style={{ backgroundColor: preset.accent }}
                               />
                             </span>
@@ -1384,23 +1389,23 @@ export function App() {
 
                   {/* 4 Custom Color Pickers */}
                   <div className="border-t border-slate-100 pt-3">
-                    <div className="mb-2 text-[11px] font-semibold text-slate-400">
+                    <div className="mb-2 text-[11px] font-semibold text-slate-500">
                       {tr(lang, 'กำหนดสีเอง (Custom Colors)', 'Custom Colors')}
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2">
                       {(
                         [
                           { key: 'sidebar', label: tr(lang, 'แถบเมนูหลัก', 'Sidebar') },
-                          { key: 'hero', label: tr(lang, 'แบนเนอร์ / ทอง', 'Hero Banner') },
-                          { key: 'accent', label: tr(lang, 'สีไฮไลต์ / ปุ่ม', 'Accent') },
-                          { key: 'cyan', label: tr(lang, 'สีกราฟ / แท่ง', 'Chart Accent') },
+                          { key: 'hero', label: tr(lang, 'แถบหัวโปรเจ็ค', 'Header Banner') },
+                          { key: 'accent', label: tr(lang, 'สีเน้นหลัก', 'Primary Accent') },
+                          { key: 'cyan', label: tr(lang, 'สีกราฟรอง', 'Chart Accent') },
                         ] as const
                       ).map((item) => (
                         <label
                           key={item.key}
-                          className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-[#FAF9FF] px-2.5 py-1.5 hover:border-slate-300"
+                          className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 hover:border-slate-300"
                         >
-                          <span className="text-[11px] font-medium text-[#232240]">
+                          <span className="text-[11px] font-medium text-slate-700">
                             {item.label}
                           </span>
                           <input
@@ -1425,18 +1430,17 @@ export function App() {
               )}
             </div>
 
-            {/* TH / EN Pill */}
+            {/* TH / EN Segmented Control */}
             <div
               title={tr(lang, 'เปลี่ยนภาษา (ไทย / English)', 'Switch Language (TH / EN)')}
-              className="hidden sm:inline-flex items-center rounded-full border border-[#ECEAF6] bg-white p-0.5 text-[11px] font-bold"
+              className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[11px] font-semibold"
             >
               <Globe className="ml-1.5 mr-1 h-3.5 w-3.5 text-slate-400" />
               <button
                 type="button"
                 onClick={() => void handleSaveSettings({ language: 'th' })}
-                style={lang === 'th' ? { backgroundColor: 'var(--theme-sidebar)' } : undefined}
-                className={`rounded-full px-2 py-0.5 transition ${
-                  lang === 'th' ? 'text-white' : 'text-slate-500 hover:text-[#232240]'
+                className={`rounded-md px-2 py-0.5 transition ${
+                  lang === 'th' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 TH
@@ -1444,16 +1448,15 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void handleSaveSettings({ language: 'en' })}
-                style={lang === 'en' ? { backgroundColor: 'var(--theme-sidebar)' } : undefined}
-                className={`rounded-full px-2 py-0.5 transition ${
-                  lang === 'en' ? 'text-white' : 'text-slate-500 hover:text-[#232240]'
+                className={`rounded-md px-2 py-0.5 transition ${
+                  lang === 'en' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 EN
               </button>
             </div>
 
-            {/* Alerts Bell Circle Icon */}
+            {/* Alerts Bell Icon */}
             <div className="relative">
               <button
                 type="button"
@@ -1463,22 +1466,22 @@ export function App() {
                   setShowThemePopover(false);
                 }}
                 title={tr(lang, 'การแจ้งเตือนเดดไลน์และงานติดขัด', 'Alerts & Deadlines')}
-                className="panze-icon-btn relative h-9 w-9"
+                className="panze-icon-btn relative h-8.5 w-8.5"
               >
                 <Bell className="h-4 w-4" />
                 {alerts.length > 0 && (
                   <span
                     className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-white ${
-                      criticalAlertCount > 0 ? 'bg-[#F8566D]' : 'bg-[#FFA400]'
+                      criticalAlertCount > 0 ? 'bg-rose-600' : 'bg-amber-500'
                     }`}
                   />
                 )}
               </button>
 
               {showAlertsPopover && (
-                <div className="absolute right-0 top-11 z-50 w-96 rounded-3xl border border-[#ECEAF6] bg-white p-4 shadow-2xl">
+                <div className="absolute right-0 top-10 z-50 w-96 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
                   <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="text-xs font-bold text-[#232240]">
+                    <span className="text-xs font-semibold text-slate-900">
                       {tr(
                         lang,
                         `การแจ้งเตือนเดดไลน์ & ความเสี่ยง (${alerts.length})`,
@@ -1487,7 +1490,7 @@ export function App() {
                     </span>
                     <button
                       onClick={() => setShowAlertsPopover(false)}
-                      className="text-[11px] text-slate-400 hover:text-[#232240]"
+                      className="text-[11px] text-slate-400 hover:text-slate-900"
                     >
                       {tr(lang, 'ปิด', 'Close')}
                     </button>
@@ -1495,7 +1498,7 @@ export function App() {
 
                   <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
                     {alerts.length === 0 ? (
-                      <div className="rounded-2xl bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-700">
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-center text-xs font-medium text-emerald-800">
                         {tr(lang, 'ไม่พบงานเลยกำหนด หรืองานสถานะ Hold', 'No overdue or on-hold tasks')}
                       </div>
                     ) : (
@@ -1503,19 +1506,19 @@ export function App() {
                         <button
                           key={a.id}
                           onClick={() => handleAlertClick(a)}
-                          className={`flex w-full items-start gap-2.5 rounded-2xl border p-2.5 text-left transition ${
+                          className={`flex w-full items-start gap-2.5 rounded-lg border p-2.5 text-left transition ${
                             a.severity === 'critical'
-                              ? 'border-rose-200 bg-rose-50/70 hover:bg-rose-50'
-                              : 'border-amber-200 bg-amber-50/60 hover:bg-amber-50'
+                              ? 'border-rose-200 bg-rose-50/60 hover:bg-rose-50'
+                              : 'border-amber-200 bg-amber-50/50 hover:bg-amber-50'
                           }`}
                         >
                           <AlertTriangle
                             className={`mt-0.5 h-4 w-4 shrink-0 ${
-                              a.severity === 'critical' ? 'text-[#F8566D]' : 'text-[#FFA400]'
+                              a.severity === 'critical' ? 'text-rose-600' : 'text-amber-600'
                             }`}
                           />
                           <div className="min-w-0">
-                            <div className="text-xs font-bold text-[#232240]">{a.title}</div>
+                            <div className="text-xs font-semibold text-slate-900">{a.title}</div>
                             <div className="mt-0.5 text-[11px] text-slate-600">{a.detail}</div>
                           </div>
                         </button>
@@ -1537,17 +1540,17 @@ export function App() {
                     setShowThemePopover(false);
                   }}
                   style={{ backgroundColor: 'var(--theme-sidebar)' }}
-                  className="flex h-9 w-9 items-center justify-center rounded-2xl text-xs font-bold text-white shadow-sm hover:brightness-110 transition"
+                  className="flex h-8.5 w-8.5 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-2xs hover:brightness-115 transition"
                   title={bundle.project.name}
                 >
                   {bundle.project.code.slice(0, 3)}
                 </button>
 
                 {showProfileMenu && (
-                  <div className="absolute right-0 top-12 z-50 w-64 rounded-3xl border border-[#ECEAF6] bg-white p-2.5 shadow-2xl text-xs">
+                  <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl text-xs">
                     <div className="border-b border-slate-100 px-2.5 py-2 mb-1">
-                      <div className="font-bold text-[#232240] truncate">{bundle.project.name}</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="font-semibold text-slate-900 truncate">{bundle.project.name}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
                         {currentCat?.badge ?? bundle.project.category} ·{' '}
                         {tr(lang, 'เป้าหมาย', 'Target')} {bundle.project.targetGoLive || 'TBD'}
                       </div>
@@ -1557,14 +1560,14 @@ export function App() {
                         setShowProfileMenu(false);
                         setShowEditModal(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <Edit2 className="h-3.5 w-3.5" />
+                      <Edit2 className="h-3.5 w-3.5 text-slate-500" />
                       {tr(lang, 'แก้ไขข้อมูลโปรเจ็ค', 'Edit Project Details')}
                     </button>
                     <button
                       onClick={() => void handleExportProjectExcel(bundle.project.id)}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-emerald-700 hover:bg-emerald-50 transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-emerald-700 hover:bg-emerald-50 transition"
                     >
                       <FileSpreadsheet className="h-3.5 w-3.5" />
                       {tr(lang, 'ส่งออกแผนงานเป็น Excel (.xlsx)', 'Export Tasks to Excel (.xlsx)')}
@@ -1574,9 +1577,9 @@ export function App() {
                         setShowProfileMenu(false);
                         handleExportProjectIcs();
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-sky-700 hover:bg-sky-50 transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <CalendarPlus className="h-3.5 w-3.5" />
+                      <CalendarPlus className="h-3.5 w-3.5 text-slate-500" />
                       {tr(lang, 'ส่งออกปฏิทิน (.ics — Google / Outlook)', 'Export Calendar (.ics)')}
                     </button>
                     <button
@@ -1584,16 +1587,16 @@ export function App() {
                         setShowProfileMenu(false);
                         setShowIntegrationsModal(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[var(--theme-sidebar)] hover:bg-[#F5F3FF] transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <BellRing className="h-3.5 w-3.5" />
+                      <BellRing className="h-3.5 w-3.5 text-slate-500" />
                       {tr(lang, 'แจ้งเตือนแชททีม (Webhook)', 'Team Chat Webhook')}
                     </button>
                     <button
                       onClick={() => void handleExportProjectReport(bundle.project.id, 'pdf')}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5 text-slate-500" />
                       {tr(lang, 'ส่งออกรายงานสถานะ (PDF)', 'Export Status Report (PDF)')}
                     </button>
                     <button
@@ -1601,9 +1604,9 @@ export function App() {
                         setShowProfileMenu(false);
                         setShowManagePhasesModal(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <Layers className="h-3.5 w-3.5" />
+                      <Layers className="h-3.5 w-3.5 text-slate-500" />
                       {tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
                     </button>
                     <button
@@ -1611,9 +1614,9 @@ export function App() {
                         setShowProfileMenu(false);
                         setShowCustomFieldsModal(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
                       {tr(lang, 'ฟิลด์ข้อมูลกำหนดเอง', 'Custom Fields')}
                     </button>
                     <button
@@ -1621,9 +1624,9 @@ export function App() {
                         setShowProfileMenu(false);
                         setShowRulesModal(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-amber-700 hover:bg-amber-50 transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <Zap className="h-3.5 w-3.5" />
+                      <Zap className="h-3.5 w-3.5 text-amber-600" />
                       {tr(lang, 'กฎทำงานอัตโนมัติ (Rules)', 'Workflow Rules')}
                     </button>
                     <button
@@ -1631,9 +1634,9 @@ export function App() {
                         setShowProfileMenu(false);
                         setShowTemplatesModal(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <BookmarkPlus className="h-3.5 w-3.5" />
+                      <BookmarkPlus className="h-3.5 w-3.5 text-slate-500" />
                       {tr(lang, 'บันทึกเป็นแม่แบบ (Template)', 'Save as Template')}
                     </button>
                     <button
@@ -1641,15 +1644,15 @@ export function App() {
                         setShowProfileMenu(false);
                         setShowShortcutsModal(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 hover:bg-[#F5F3FF] transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 hover:bg-slate-100 transition"
                     >
-                      <Keyboard className="h-3.5 w-3.5" />
+                      <Keyboard className="h-3.5 w-3.5 text-slate-500" />
                       {tr(lang, 'คีย์ลัดคีย์บอร์ด (?)', 'Keyboard Shortcuts (?)')}
                     </button>
                     <div className="my-1 border-t border-slate-100" />
                     <button
                       onClick={() => void handleDeleteProject(bundle.project.id)}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-rose-600 hover:bg-rose-50 transition"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-rose-600 hover:bg-rose-50 transition"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       {tr(lang, 'ลบโปรเจ็คนี้', 'Delete Project')}
@@ -1664,7 +1667,7 @@ export function App() {
         {/* Main Scrollable Workspace */}
         <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-3 py-4 pb-24 md:px-6 md:py-5 md:pb-6">
           {globalToast && (
-            <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700">
+            <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
               {globalToast}
             </div>
           )}
@@ -1677,13 +1680,13 @@ export function App() {
             }
           >
           {loading ? (
-            <div className="flex h-full items-center justify-center text-sm text-slate-400">
-              {tr(lang, 'กำลังโหลดฐานข้อมูล SQLite...', 'Loading SQLite database...')}
+            <div className="flex h-full items-center justify-center text-sm text-slate-500">
+              {tr(lang, 'กำลังโหลดฐานข้อมูล...', 'Loading database...')}
             </div>
           ) : loadError ? (
             <div className="soft-card flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-              <AlertTriangle className="h-10 w-10 text-[#FF6B6B]" />
-              <h2 className="text-base font-bold text-[#232B42]">
+              <AlertTriangle className="h-10 w-10 text-rose-600" />
+              <h2 className="text-base font-bold text-slate-900">
                 {tr(lang, 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ฐานข้อมูลได้', 'Unable to connect to server')}
               </h2>
               <p className="max-w-md text-xs text-slate-500">{loadError}</p>
@@ -1693,7 +1696,7 @@ export function App() {
                   setLoading(true);
                   void loadAll(selectedProjectId);
                 }}
-                className="rounded-full bg-[#4F81FF] px-5 py-2 text-xs font-semibold text-white hover:bg-[#3B6DF0] transition"
+                className="theme-btn-primary rounded-lg px-5 py-2 text-xs font-semibold transition"
               >
                 {tr(lang, 'ลองเชื่อมต่อใหม่', 'Retry Connection')}
               </button>
@@ -1730,10 +1733,13 @@ export function App() {
             />
           ) : !bundle ? (
             <div className="soft-card flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-[#5B8BFF] via-[#8B6CF6] to-[#FF8A5B] text-white shadow-md">
-                <Briefcase className="h-8 w-8" />
+              <div
+                style={{ backgroundColor: 'var(--theme-sidebar)' }}
+                className="flex h-14 w-14 items-center justify-center rounded-xl text-white shadow-sm"
+              >
+                <Briefcase className="h-7 w-7" />
               </div>
-              <h1 className="text-xl font-bold text-[#232B42]">
+              <h1 className="text-xl font-bold text-slate-900">
                 {tr(lang, 'เริ่มต้นสร้างโปรเจ็คแรกของคุณ', 'Create Your First Project')}
               </h1>
               <p className="max-w-md text-sm text-slate-500">
@@ -1745,7 +1751,7 @@ export function App() {
               </p>
               <button
                 onClick={() => setShowCreateModal(true)}
-                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#5B8BFF] to-[#4674F5] px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_18px_rgba(79,129,255,0.3)] hover:brightness-105 transition"
+                className="theme-btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold shadow-sm transition"
               >
                 <FolderPlus className="h-4 w-4" />
                 {tr(lang, 'สร้างโปรเจ็คใหม่', 'Create New Project')}
@@ -1906,7 +1912,7 @@ export function App() {
         {/* === MOBILE BOTTOM NAVIGATION BAR (< md) === */}
         <nav
           aria-label="Mobile navigation"
-          className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-30 flex md:hidden items-center justify-around border-t border-[#ECEAF6] bg-white/95 px-2 pt-2 backdrop-blur-md shadow-[0_-4px_20px_rgba(51,38,135,0.06)]"
+          className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-30 flex md:hidden items-center justify-around border-t border-slate-200 bg-white/95 px-2 pt-2 backdrop-blur-md shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
         >
           {(
             [
@@ -1987,12 +1993,12 @@ export function App() {
               <div className="flex items-center justify-between border-b border-white/15 pb-3">
                 <div className="flex items-center gap-2.5">
                   <span
-                    style={{ backgroundColor: 'var(--theme-hero)' }}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-extrabold text-white"
+                    style={{ backgroundColor: 'var(--theme-accent)' }}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-white"
                   >
                     PM
                   </span>
-                  <span className="text-sm font-bold">Project Hub</span>
+                  <span className="text-sm font-semibold">Project Hub</span>
                 </div>
                 <button
                   type="button"
@@ -2024,7 +2030,7 @@ export function App() {
                         {item.label}
                       </span>
                       {item.badge !== undefined && (
-                        <span className="rounded-full bg-[#FFA400] px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums">
                           {item.badge > 99 ? '99+' : item.badge}
                         </span>
                       )}

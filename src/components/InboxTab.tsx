@@ -76,7 +76,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
   const iconFor = (kind: InboxNotification['kind']) => {
     switch (kind) {
       case 'overdue':
-        return <AlertCircle className="h-4 w-4 text-[#F8566D]" />;
+        return <AlertCircle className="h-4 w-4 text-rose-600" />;
       case 'due_soon':
         return <Clock className="h-4 w-4 text-amber-500" />;
       case 'hold':
@@ -99,7 +99,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
               'Centralized feed of deadlines, comments, @mentions, and activity across all projects'
             )}
           </p>
-          <h1 className="text-[28px] font-semibold tracking-tight text-[#232240] leading-tight">
+          <h1 className="text-[28px] font-semibold tracking-tight text-slate-900 leading-tight">
             {tr(lang, 'กล่องข้อความ & แจ้งเตือน (Inbox)', 'Inbox & Notifications')}
           </h1>
         </div>
@@ -109,7 +109,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
             <button
               type="button"
               onClick={archiveAll}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEAF6] bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition"
             >
               <CheckCheck className="h-3.5 w-3.5" />
               {tr(lang, 'จัดเก็บทั้งหมด (Mark all read)', 'Archive all')}
@@ -119,7 +119,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
             <button
               type="button"
               onClick={() => onChangeArchivedIds([])}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEAF6] bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:border-[var(--theme-sidebar)]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:border-[var(--theme-sidebar)]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               {tr(lang, 'กู้คืนทั้งหมด', 'Restore all')}
@@ -129,7 +129,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
       </div>
 
       {/* Filter Pills */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-full bg-white p-1.5 border border-[#ECEAF6] w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-full bg-white p-1.5 border border-slate-200 w-fit">
         {(
           [
             { id: 'unread', label: tr(lang, `ยังไม่อ่าน (${unreadCount})`, `Inbox (${unreadCount})`) },
@@ -145,7 +145,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               filter === tab.id
                 ? 'theme-btn-primary'
-                : 'text-slate-500 hover:bg-[#FAF9FF] hover:text-[#232240]'
+                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
             {tab.label}
@@ -154,11 +154,11 @@ export const InboxTab: React.FC<InboxTabProps> = ({
       </div>
 
       {/* Feed List */}
-      <div className="soft-card divide-y divide-[#F2F0FA] overflow-hidden">
+      <div className="soft-card divide-y divide-slate-200 overflow-hidden">
         {visible.length === 0 ? (
           <div className="p-12 text-center">
             <Bell className="mx-auto mb-2.5 h-8 w-8 text-slate-300" />
-            <div className="text-sm font-bold text-[#232240]">
+            <div className="text-sm font-bold text-slate-900">
               {tr(lang, 'ไม่มีรายการแจ้งเตือนค้างอยู่', 'All caught up!')}
             </div>
             <p className="mt-1 text-xs text-slate-400">
@@ -173,7 +173,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
           visible.map((item) => (
             <div
               key={item.id}
-              className={`group flex items-start justify-between gap-3 px-5 py-3.5 hover:bg-[#FAF9FF] transition ${
+              className={`group flex items-start justify-between gap-3 px-5 py-3.5 hover:bg-slate-50 transition ${
                 item.isMention ? 'bg-amber-50/40' : ''
               }`}
             >
@@ -195,7 +195,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
                         @Mention
                       </span>
                     )}
-                    <span className="text-xs font-bold text-[#232240]">{item.title}</span>
+                    <span className="text-xs font-bold text-slate-900">{item.title}</span>
                   </div>
                   <p className="mt-1 text-xs text-slate-500 line-clamp-2">{item.body}</p>
                   <div className="mt-1 text-[10.5px] text-slate-400">
@@ -227,7 +227,7 @@ export const InboxTab: React.FC<InboxTabProps> = ({
                     type="button"
                     onClick={() => archiveOne(item.id)}
                     title={tr(lang, 'จัดเก็บ (Archive)', 'Archive')}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[#232240]"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-900"
                   >
                     <Archive className="h-3.5 w-3.5" />
                   </button>

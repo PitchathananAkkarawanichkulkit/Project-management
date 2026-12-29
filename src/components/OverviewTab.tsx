@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  ArrowUpRight,
   BarChart3,
   Bot,
   Calendar,
@@ -18,7 +19,6 @@ import {
   Plus,
   Share2,
   SlidersHorizontal,
-  Sparkles,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
 import { tr } from '@shared/i18n';
@@ -200,7 +200,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       (t) => t.dueDate === selectedDayIso || t.startDate === selectedDayIso
     );
     if (exact.length > 0) return exact.slice(0, 4);
-    // Fallback: show top upcoming open tasks so the strip always feels alive
     return filteredTasks
       .filter((t) => t.status !== 'done')
       .sort((a, b) => (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99'))
@@ -212,7 +211,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     [filteredTasks, selectedDayIso]
   );
 
-  // Weekly Reports 4 KPI Cards (responds to Today / Week / Month toggle)
+  // Weekly Reports 4 KPI Cards
   const reportCounts = useMemo(() => {
     const scope = filteredTasks.filter((t) => {
       if (reportWindow === 'month') return true;
@@ -230,7 +229,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     return { active, inProg, done, attention };
   }, [filteredTasks, reportWindow]);
 
-  // Phase Metrics + Phase Picker ("โชว์เฉพาะที่เลือก")
+  // Phase Metrics + Phase Picker
   const allPhaseMetrics = useMemo(() => {
     return phases.map((p) => {
       const pTasks = filteredTasks.filter((t) => t.phase === p.id);
@@ -270,8 +269,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     [allPhaseMetrics, effectiveSelectedIds]
   );
 
-  // Circular ring SVG math (for Dual Progress Monitor cards)
-  const ringR = 26;
+  // Circular ring SVG math
+  const ringR = 25;
   const ringCirc = 2 * Math.PI * ringR;
   const checklistPct =
     guidelines.length === 0
@@ -282,49 +281,60 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const activePhaseObj = phases.find((p) => p.id === project.phase);
 
   return (
-    <div className="grid grid-cols-1 gap-6 pb-6 xl:grid-cols-12 items-start">
+    <div className="grid grid-cols-1 gap-5 pb-6 xl:grid-cols-12 items-start">
       {/* ================================================================ */}
-      {/* LEFT / CENTER MAIN WHITE AREA (8 cols)                           */}
+      {/* LEFT / CENTER EXECUTIVE OVERVIEW AREA (8 cols)                   */}
       {/* ================================================================ */}
-      <div className="space-y-6 xl:col-span-8">
-        {/* 1. HERO GOLDEN WELCOME BANNER (Matches "Hello, Barbara!" banner) */}
-        <section className="theme-hero-banner relative overflow-hidden rounded-[26px] px-7 py-6 text-white shadow-[0_12px_30px_rgba(255,164,0,0.22)]">
-          {/* Subtle decorative geometric arcs */}
+      <div className="space-y-5 xl:col-span-8">
+        {/* 1. EXECUTIVE PROJECT HEADER BANNER */}
+        <section className="theme-hero-banner relative overflow-hidden rounded-xl px-6 py-5 text-white shadow-sm">
+          {/* Subtle Architectural Grid Accent */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-white/15 blur-xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 right-24 h-28 w-28 rounded-full bg-white/10 blur-lg"
+            className="pointer-events-none absolute inset-0 opacity-[0.07]"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)',
+              backgroundSize: '36px 36px',
+            }}
           />
 
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 max-w-xl">
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/20 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
-                <Layers className="h-3.5 w-3.5" />
-                <select
-                  value={project.phase}
-                  onChange={(e) => void onChangePhase(e.target.value as ProjectPhase)}
-                  className="appearance-none bg-transparent pr-1 font-semibold text-white focus:outline-none cursor-pointer [&>option]:text-[#232240]"
-                >
-                  {phases.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.shortLabel}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="h-3 w-3 opacity-85" />
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-white/95">
+                  {project.code}
+                </span>
+                {phases.length > 0 && (
+                  <div className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
+                    <Layers className="h-3 w-3 opacity-80" />
+                    <select
+                      value={project.phase}
+                      onChange={(e) => void onChangePhase(e.target.value as ProjectPhase)}
+                      className="appearance-none bg-transparent pr-1 font-medium text-white focus:outline-none cursor-pointer [&>option]:text-slate-900"
+                    >
+                      {phases.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.shortLabel}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="h-3 w-3 opacity-75" />
+                  </div>
+                )}
+                {project.clientName && (
+                  <span className="text-[11px] text-white/75">· {project.clientName}</span>
+                )}
               </div>
 
-              <h1 className="mt-2.5 text-[26px] font-bold tracking-tight leading-tight truncate">
+              <h1 className="mt-2 text-2xl font-bold tracking-tight leading-snug truncate">
                 {project.name}
               </h1>
-              <p className="mt-1 text-xs text-white/90">
+              <p className="mt-1 text-xs text-white/80">
                 {tr(
                   lang,
-                  `รหัส ${project.code}${project.clientName ? ` · ${project.clientName}` : ''} · งานเสร็จแล้ว ${stats.doneTasks}/${stats.totalTasks} รายการ`,
-                  `${project.code}${project.clientName ? ` · ${project.clientName}` : ''} · ${stats.doneTasks}/${stats.totalTasks} tasks completed`
+                  `สถานะความคืบหน้า: เสร็จสิ้นแล้ว ${stats.doneTasks} จากทั้งหมด ${stats.totalTasks} รายการ`,
+                  `Completion status: ${stats.doneTasks} of ${stats.totalTasks} tasks completed`
                 )}
               </p>
 
@@ -332,7 +342,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAddTask}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-[#232240] shadow-sm hover:bg-white/90 transition"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 shadow-xs hover:bg-slate-100 transition"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   {tr(lang, 'เพิ่มงานใหม่', 'New Task')}
@@ -340,7 +350,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 <button
                   type="button"
                   onClick={() => void onExportExcel()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-xs hover:bg-white/30 transition"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" />
                   {tr(lang, 'ส่งออก Excel', 'Export Excel')}
@@ -348,38 +358,173 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               </div>
             </div>
 
-            {/* Right Stylized Glass Metric Card (Editorial Accent) */}
-            <div className="hidden sm:flex flex-col items-end justify-center rounded-2xl border border-white/25 bg-white/15 px-5 py-3.5 backdrop-blur-md">
-              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-white/85">
+            {/* Right Executive KPI Summary Box */}
+            <div className="hidden sm:flex flex-col items-end justify-center rounded-lg border border-white/15 bg-black/15 px-5 py-3.5 backdrop-blur-xs">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-white/70">
                 {tr(lang, 'ความคืบหน้ารวม', 'Overall Progress')}
               </span>
-              <span className="mt-0.5 text-3xl font-extrabold leading-none">
+              <span className="mt-1 text-3xl font-bold leading-none tabular-nums">
                 {stats.progressPercent}%
               </span>
-              <span className="mt-1 text-[11px] text-white/85">
+              <span className="mt-1.5 text-[11px] text-white/80">
                 {project.targetGoLive
-                  ? `${tr(lang, 'เป้าหมาย', 'Target')} ${project.targetGoLive}`
-                  : activePhaseObj?.shortLabel}
+                  ? `${tr(lang, 'กำหนดส่ง', 'Target')}: ${project.targetGoLive}`
+                  : activePhaseObj?.shortLabel || tr(lang, 'ไม่ระบุเฟส', 'General')}
               </span>
             </div>
           </div>
         </section>
 
-        {/* 2. INTERACTIVE 7-DAY WEEKLY STRIP (Matches "December 2–8" + Coral active day pill) */}
+        {/* 2. 4-COLUMN EXECUTIVE KPI METRICS */}
         <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700">
+              {tr(lang, 'สรุปสถานะงาน (Task Summary)', 'Executive Summary')}
+            </h2>
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
+              {(
+                [
+                  { id: 'today', label: tr(lang, 'วันนี้', 'Today') },
+                  { id: 'week', label: tr(lang, 'สัปดาห์นี้', 'Week') },
+                  { id: 'month', label: tr(lang, 'ทั้งหมด', 'All') },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setReportWindow(tab.id)}
+                  className={`rounded-md px-2.5 py-1 transition ${
+                    reportWindow === tab.id
+                      ? 'bg-slate-900 font-semibold text-white'
+                      : 'font-medium text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {/* KPI 1: Total Tasks */}
+            <button
+              type="button"
+              onClick={onOpenTasks}
+              className="soft-card flex flex-col justify-between p-4 text-left transition hover:border-slate-300"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500">
+                  {tr(lang, 'งานทั้งหมด', 'Total Tasks')}
+                </span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100 text-slate-700">
+                  <ListTodo className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                  {reportCounts.active}
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {tr(lang, 'รายการ', 'items')}
+                </span>
+              </div>
+            </button>
+
+            {/* KPI 2: In Progress */}
+            <button
+              type="button"
+              onClick={onOpenTasks}
+              className="soft-card flex flex-col justify-between p-4 text-left transition hover:border-slate-300"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500">
+                  {tr(lang, 'กำลังดำเนินการ', 'In Progress')}
+                </span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-blue-700">
+                  <Clock className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                  {reportCounts.inProg}
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {tr(lang, 'รายการ', 'active')}
+                </span>
+              </div>
+            </button>
+
+            {/* KPI 3: Completed */}
+            <button
+              type="button"
+              onClick={onOpenTasks}
+              className="soft-card flex flex-col justify-between p-4 text-left transition hover:border-slate-300"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500">
+                  {tr(lang, 'เสร็จสิ้นแล้ว', 'Completed')}
+                </span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-50 text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                  {reportCounts.done}
+                </span>
+                <span className="text-[11px] font-medium text-emerald-600">
+                  {stats.progressPercent}%
+                </span>
+              </div>
+            </button>
+
+            {/* KPI 4: Hold / Overdue */}
+            <button
+              type="button"
+              onClick={onOpenTasks}
+              className="soft-card flex flex-col justify-between p-4 text-left transition hover:border-slate-300"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500">
+                  {tr(lang, 'เลยกำหนด / Hold', 'Attention')}
+                </span>
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-md ${
+                    reportCounts.attention > 0
+                      ? 'bg-rose-50 text-rose-700'
+                      : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  <AlertCircle className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span
+                  className={`text-2xl font-bold tabular-nums ${
+                    reportCounts.attention > 0 ? 'text-rose-700' : 'text-slate-900'
+                  }`}
+                >
+                  {reportCounts.attention}
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {tr(lang, 'ต้องติดตาม', 'flagged')}
+                </span>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        {/* 3. STRUCTURED 7-DAY SCHEDULE STRIP */}
+        <section className="soft-card p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <h2 className="text-[17px] font-bold text-[#232240]">{weekRangeLabel}</h2>
-              {/* Coral Prev/Next Pill */}
-              <div
-                style={{ backgroundColor: 'var(--theme-accent)' }}
-                className="inline-flex items-center rounded-full px-1.5 py-1 text-white shadow-xs"
-              >
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-sm font-bold text-slate-900">{weekRangeLabel}</h2>
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-slate-600">
                 <button
                   type="button"
                   onClick={() => setWeekOffset((w) => w - 1)}
                   title={tr(lang, 'สัปดาห์ก่อนหน้า', 'Previous week')}
-                  className="rounded-full p-0.5 hover:bg-white/20 transition"
+                  className="rounded-md p-1 hover:bg-white hover:text-slate-900 transition"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
@@ -387,7 +532,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   type="button"
                   onClick={() => setWeekOffset((w) => w + 1)}
                   title={tr(lang, 'สัปดาห์ถัดไป', 'Next week')}
-                  className="rounded-full p-0.5 hover:bg-white/20 transition"
+                  className="rounded-md p-1 hover:bg-white hover:text-slate-900 transition"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
@@ -399,7 +544,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                     setWeekOffset(0);
                     setSelectedDayIso(todayIso);
                   }}
-                  className="text-[11px] font-semibold text-slate-400 hover:text-[#232240]"
+                  className="text-[11px] font-medium text-slate-500 hover:text-slate-900 underline"
                 >
                   {tr(lang, 'กลับวันนี้', 'Today')}
                 </button>
@@ -409,15 +554,15 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <button
               type="button"
               onClick={onOpenCalendar}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#ECEAF6] bg-[#FAF9FF] px-3 py-1.5 text-xs font-semibold text-[#5B5978] hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
             >
-              <Calendar className="h-3.5 w-3.5" />
-              {tr(lang, 'รายเดือน (Calendar)', 'Month')}
+              <Calendar className="h-3.5 w-3.5 text-slate-500" />
+              {tr(lang, 'มุมมองปฏิทิน', 'Calendar')}
             </button>
           </div>
 
           {/* 7-Day Horizontal Grid */}
-          <div className="grid grid-cols-7 gap-2 rounded-3xl border border-[#F2F0FA] bg-[#FCFBFF] p-3">
+          <div className="grid grid-cols-7 gap-1.5 rounded-lg border border-slate-100 bg-slate-50/70 p-2">
             {weekDays.map((day) => {
               const isSelected = day.iso === selectedDayIso;
               const isToday = day.iso === todayIso;
@@ -426,54 +571,46 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   key={day.iso}
                   type="button"
                   onClick={() => setSelectedDayIso(day.iso)}
-                  style={
+                  style={isSelected ? { backgroundColor: 'var(--theme-sidebar)' } : undefined}
+                  className={`flex flex-col items-center justify-center rounded-lg py-2.5 transition ${
                     isSelected
-                      ? {
-                          backgroundColor: 'var(--theme-accent)',
-                          boxShadow: '0 8px 20px -4px color-mix(in srgb, var(--theme-accent) 45%, transparent)',
-                        }
-                      : undefined
-                  }
-                  className={`flex flex-col items-center justify-center rounded-2xl py-3 transition ${
-                    isSelected
-                      ? 'text-white scale-[1.03]'
-                      : 'text-[#232240] hover:bg-white hover:shadow-xs'
+                      ? 'text-white shadow-xs'
+                      : 'text-slate-800 hover:bg-white hover:shadow-2xs'
                   }`}
                 >
                   <span
-                    className={`text-[11px] font-medium ${
-                      isSelected ? 'text-white/90' : 'text-slate-400'
+                    className={`text-[10.5px] font-medium ${
+                      isSelected ? 'text-slate-300' : 'text-slate-500'
                     }`}
                   >
                     {day.weekday}
                   </span>
                   <span
-                    className={`mt-1 text-sm font-bold ${
-                      isToday && !isSelected ? 'underline decoration-2' : ''
+                    className={`mt-0.5 text-sm font-bold tabular-nums ${
+                      isToday && !isSelected ? 'text-blue-700 underline decoration-2 underline-offset-2' : ''
                     }`}
                   >
                     {day.dayNum}
                   </span>
-                  {/* Task Indicator Dots */}
                   <div className="mt-1.5 flex h-1.5 items-center gap-1">
                     {day.hasOverdueOrHold && (
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          isSelected ? 'bg-white' : 'bg-[#F8566D]'
+                          isSelected ? 'bg-rose-400' : 'bg-rose-600'
                         }`}
                       />
                     )}
                     {day.hasOpen && !day.hasOverdueOrHold && (
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          isSelected ? 'bg-white' : 'bg-[#FFA400]'
+                          isSelected ? 'bg-blue-300' : 'bg-blue-600'
                         }`}
                       />
                     )}
                     {day.hasDone && (
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          isSelected ? 'bg-white/80' : 'bg-[#6FD3EA]'
+                          isSelected ? 'bg-emerald-300' : 'bg-emerald-600'
                         }`}
                       />
                     )}
@@ -485,31 +622,28 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
           {/* Tasks on Selected Day (or Next Upcoming) */}
           {selectedDayTasks.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold text-slate-400">
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <span className="text-[11px] font-semibold text-slate-500">
                 {hasExactTasksForSelectedDay
-                  ? tr(lang, `งานวันที่ ${selectedDayIso}:`, `Tasks on ${selectedDayIso}:`)
-                  : tr(lang, 'งานที่ต้องทำถัดไป:', 'Up next:')}
+                  ? tr(lang, `กำหนดการวันที่ ${selectedDayIso}:`, `Schedule on ${selectedDayIso}:`)
+                  : tr(lang, 'งานที่ต้องดำเนินการถัดไป:', 'Upcoming tasks:')}
               </span>
               {selectedDayTasks.map((task: Task) => {
                 const isDone = task.status === 'done';
                 return (
                   <div
                     key={task.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEAF6] bg-white px-2.5 py-1 text-xs shadow-2xs hover:border-[var(--theme-sidebar)] transition"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs hover:border-slate-300 transition"
                   >
                     <button
                       type="button"
                       onClick={() =>
                         void onToggleTaskDone(task.id, isDone ? 'in_progress' : 'done')
                       }
-                      style={
+                      className={`flex h-4 w-4 items-center justify-center rounded border ${
                         isDone
-                          ? { backgroundColor: 'var(--theme-cyan)', borderColor: 'var(--theme-cyan)' }
-                          : undefined
-                      }
-                      className={`flex h-4 w-4 items-center justify-center rounded-full border ${
-                        isDone ? 'text-white' : 'border-slate-300 text-transparent hover:border-slate-500'
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-slate-300 text-transparent hover:border-slate-500'
                       }`}
                     >
                       <Check className="h-2.5 w-2.5" />
@@ -518,7 +652,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                       type="button"
                       onClick={() => onOpenTaskById(task.id)}
                       className={`max-w-[200px] truncate font-medium ${
-                        isDone ? 'line-through text-slate-400' : 'text-[#232240]'
+                        isDone ? 'line-through text-slate-400' : 'text-slate-800'
                       }`}
                     >
                       {task.title}
@@ -530,204 +664,101 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           )}
         </section>
 
-        {/* 3. 4-COLUMN WEEKLY REPORTS / KPI CARDS (Matches "Weekly Reports" 4 cards) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[17px] font-bold text-[#232240]">
-              {tr(lang, 'สรุปรายงานงาน (Task Reports)', 'Weekly Reports')}
-            </h2>
-            <div className="flex items-center gap-3 text-xs">
-              {(
-                [
-                  { id: 'today', label: tr(lang, 'วันนี้', 'Today') },
-                  { id: 'week', label: tr(lang, 'สัปดาห์นี้', 'Week') },
-                  { id: 'month', label: tr(lang, 'ทั้งหมด', 'Month') },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setReportWindow(tab.id)}
-                  className={`transition ${
-                    reportWindow === tab.id
-                      ? 'font-bold text-[#232240]'
-                      : 'font-medium text-slate-400 hover:text-[#232240]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+        {/* 4. DUAL PROGRESS MONITORS */}
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {/* Left White Ring Card */}
+          <div className="soft-card flex items-center justify-between gap-4 px-5 py-4">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                {tr(lang, 'ดัชนีงาน', 'Task Completion')}
+              </div>
+              <div className="mt-0.5 text-sm font-bold text-slate-900">
+                {tr(lang, 'ความคืบหน้าการส่งมอบ', 'Delivery Progress')}
+              </div>
+              <div className="mt-1 text-xs text-slate-500 tabular-nums">
+                {stats.doneTasks} / {stats.totalTasks} {tr(lang, 'รายการเสร็จสิ้น', 'tasks done')}
+              </div>
+            </div>
+            <div className="flex items-center border-l border-slate-100 pl-4">
+              <div className="relative h-16 w-16 shrink-0">
+                <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={ringR}
+                    fill="none"
+                    stroke="#E2E8F0"
+                    strokeWidth="4.5"
+                  />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={ringR}
+                    fill="none"
+                    stroke="var(--theme-accent)"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCirc}
+                    strokeDashoffset={
+                      ringCirc - (ringCirc * Math.max(2, stats.progressPercent)) / 100
+                    }
+                  />
+                </svg>
+                <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-900 tabular-nums">
+                  {stats.progressPercent}%
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-            {/* Card 1: Highlighted Golden Pill Card (Matches "System Junk 35 Gb") */}
-            <button
-              type="button"
-              onClick={onOpenTasks}
-              className="soft-card flex flex-col items-center justify-between p-4 text-center transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-              <div
-                style={{ backgroundColor: 'var(--theme-hero)' }}
-                className="flex h-10 w-10 items-center justify-center rounded-2xl text-white shadow-sm"
-              >
-                <ListTodo className="h-5 w-5" />
+          {/* Right Executive Navy Quality Ring Card */}
+          <div
+            style={{ backgroundColor: 'var(--theme-sidebar)' }}
+            className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 px-5 py-4 text-white shadow-sm"
+          >
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                {tr(lang, 'ดัชนีคุณภาพ', 'Quality Index')}
               </div>
-              <div className="mt-2.5 text-[11.5px] font-medium text-slate-500">
-                {tr(lang, 'งานทั้งหมด', 'Total Tasks')}
+              <div className="mt-0.5 text-sm font-bold text-white">
+                {tr(lang, 'เช็คลิสต์ & ความพร้อม', 'Health & Compliance')}
               </div>
-              <div
-                style={{ backgroundColor: 'var(--theme-hero)' }}
-                className="mt-2.5 w-full rounded-2xl py-2 text-sm font-bold text-white shadow-xs"
-              >
-                {reportCounts.active} {tr(lang, 'งาน', 'Tasks')}
-              </div>
-            </button>
-
-            {/* Card 2: In Progress */}
-            <button
-              type="button"
-              onClick={onOpenTasks}
-              className="soft-card flex flex-col items-center justify-between p-4 text-center transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-rose-100 bg-rose-50 text-[#F8566D]">
-                <Clock className="h-5 w-5" />
-              </div>
-              <div className="mt-2.5 text-[11.5px] font-medium text-slate-500">
-                {tr(lang, 'กำลังดำเนินการ', 'In Progress')}
-              </div>
-              <div className="mt-2.5 py-2 text-base font-extrabold text-[#232240]">
-                {reportCounts.inProg} {tr(lang, 'งาน', '')}
-              </div>
-            </button>
-
-            {/* Card 3: Completed */}
-            <button
-              type="button"
-              onClick={onOpenTasks}
-              className="soft-card flex flex-col items-center justify-between p-4 text-center transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-cyan-100 bg-cyan-50 text-[#0891B2]">
-                <CheckCircle2 className="h-5 w-5" />
-              </div>
-              <div className="mt-2.5 text-[11.5px] font-medium text-slate-500">
-                {tr(lang, 'เสร็จสิ้นแล้ว', 'Completed')}
-              </div>
-              <div className="mt-2.5 py-2 text-base font-extrabold text-[#232240]">
-                {reportCounts.done} {tr(lang, 'งาน', '')}
-              </div>
-            </button>
-
-            {/* Card 4: Hold / Overdue */}
-            <button
-              type="button"
-              onClick={onOpenTasks}
-              className="soft-card flex flex-col items-center justify-between p-4 text-center transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-indigo-100 bg-[#F5F3FF] text-[#332687]">
-                <AlertCircle className="h-5 w-5" />
-              </div>
-              <div className="mt-2.5 text-[11.5px] font-medium text-slate-500">
-                {tr(lang, 'เลยกำหนด / Hold', 'Hold / Due')}
-              </div>
-              <div className="mt-2.5 py-2 text-base font-extrabold text-[#232240]">
-                {reportCounts.attention} {tr(lang, 'งาน', '')}
-              </div>
-            </button>
-          </div>
-        </section>
-
-        {/* 4. DUAL PROGRESS MONITORS (Matches "Updating Monitoring" White + Dark Indigo Ring Cards!) */}
-        <section className="space-y-3">
-          <h2 className="text-[17px] font-bold text-[#232240]">
-            {tr(lang, 'ติดตามความพร้อมโปรเจ็ค (Progress Monitoring)', 'Project Monitoring')}
-          </h2>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* Left White Ring Card */}
-            <div className="soft-card flex items-center justify-between gap-4 px-5 py-4">
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-[#232240]">
-                  {tr(lang, 'ความคืบหน้างาน', 'Task Completion')}
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
-                  {stats.doneTasks} / {stats.totalTasks} {tr(lang, 'งานเสร็จสิ้น', 'tasks done')}
-                </div>
-              </div>
-              <div className="flex items-center gap-4 border-l border-slate-100 pl-4">
-                <div className="relative h-16 w-16 shrink-0">
-                  <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={ringR}
-                      fill="none"
-                      stroke="#F1EFFA"
-                      strokeWidth="5"
-                    />
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={ringR}
-                      fill="none"
-                      stroke="var(--theme-accent)"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeDasharray={ringCirc}
-                      strokeDashoffset={
-                        ringCirc - (ringCirc * Math.max(4, stats.progressPercent)) / 100
-                      }
-                    />
-                  </svg>
-                  <span className="absolute inset-0 flex items-center justify-center text-xs font-extrabold text-[#232240]">
-                    {stats.progressPercent}%
-                  </span>
-                </div>
+              <div className="mt-1 text-xs text-slate-300 tabular-nums">
+                {tr(
+                  lang,
+                  `เช็คลิสต์ ${checklistPct}% · เอกสาร ${stats.approvedDocs}/${stats.totalDocs}`,
+                  `Checklist ${checklistPct}% · Docs ${stats.approvedDocs}/${stats.totalDocs}`
+                )}
               </div>
             </div>
-
-            {/* Right Solid Colored Ring Card (Matches Deep Indigo "Applications 50%" card!) */}
-            <div
-              style={{ backgroundColor: 'var(--theme-sidebar)' }}
-              className="flex items-center justify-between gap-4 rounded-3xl px-5 py-4 text-white shadow-[0_10px_28px_rgba(51,38,135,0.22)]"
-            >
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-white">
-                  {tr(lang, 'เช็คลิสต์ & สุขภาพ', 'Health & Quality')}
-                </div>
-                <div className="mt-0.5 text-[11px] text-white/75">
-                  {tr(lang, `เช็คลิสต์ ${checklistPct}% · เอกสาร ${stats.approvedDocs}/${stats.totalDocs}`, `Checklist ${checklistPct}% · Docs ${stats.approvedDocs}/${stats.totalDocs}`)}
-                </div>
-              </div>
-              <div className="flex items-center gap-4 border-l border-white/15 pl-4">
-                <div className="relative h-16 w-16 shrink-0">
-                  <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={ringR}
-                      fill="none"
-                      stroke="rgba(255,255,255,0.18)"
-                      strokeWidth="5"
-                    />
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={ringR}
-                      fill="none"
-                      stroke="var(--theme-hero)"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeDasharray={ringCirc}
-                      strokeDashoffset={
-                        ringCirc - (ringCirc * Math.max(4, stats.healthScore)) / 100
-                      }
-                    />
-                  </svg>
-                  <span className="absolute inset-0 flex items-center justify-center text-xs font-extrabold text-white">
-                    {stats.healthScore}%
-                  </span>
-                </div>
+            <div className="flex items-center border-l border-white/15 pl-4">
+              <div className="relative h-16 w-16 shrink-0">
+                <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={ringR}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.16)"
+                    strokeWidth="4.5"
+                  />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={ringR}
+                    fill="none"
+                    stroke="#38BDF8"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCirc}
+                    strokeDashoffset={
+                      ringCirc - (ringCirc * Math.max(2, stats.healthScore)) / 100
+                    }
+                  />
+                </svg>
+                <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white tabular-nums">
+                  {stats.healthScore}%
+                </span>
               </div>
             </div>
           </div>
@@ -735,122 +766,115 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       </div>
 
       {/* ================================================================ */}
-      {/* RIGHT SOFT-LAVENDER UTILITY PANEL (4 cols)                       */}
-      {/* (Matches "Other Functions" 2x2 + "Statistics of Cleaning" chart!) */}
+      {/* RIGHT STRUCTURED EXECUTIVE PANEL (4 cols)                        */}
       {/* ================================================================ */}
-      <aside className="theme-panel p-5 space-y-5 xl:col-span-4">
-        {/* 1. 2x2 VIVID QUICK FUNCTIONS CARDS (Matches "Other Functions") */}
-        <div>
-          <h2 className="mb-3.5 text-[16px] font-bold text-[#232240]">
-            {tr(lang, 'เมนูลัดจัดการโปรเจ็ค', 'Quick Functions')}
+      <aside className="space-y-5 xl:col-span-4">
+        {/* 1. 2x2 EXECUTIVE QUICK ACTIONS */}
+        <div className="soft-card p-4">
+          <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+            {tr(lang, 'การดำเนินการด่วน (Quick Actions)', 'Quick Actions')}
           </h2>
 
-          <div className="grid grid-cols-2 gap-3">
-            {/* Tile 1: Coral — Tasks */}
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={onOpenTasks}
-              className="group flex flex-col justify-between rounded-2xl bg-white p-2.5 text-left shadow-xs hover:shadow-md transition"
+              className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-left hover:border-slate-300 hover:bg-white transition"
             >
-              <div
-                style={{ backgroundColor: 'var(--theme-accent)' }}
-                className="flex h-11 items-center justify-between rounded-xl px-3 text-white"
-              >
-                <ListTodo className="h-4 w-4" />
-                <span className="text-[11px] font-bold">{openTaskCount}</span>
-              </div>
-              <div className="mt-2.5 flex items-center justify-between px-1">
-                <span className="truncate text-[11.5px] font-semibold text-[#232240]">
-                  {tr(lang, 'บอร์ดงาน', 'Tasks')}
-                </span>
+              <div className="flex items-center justify-between">
                 <span
-                  style={{ backgroundColor: 'var(--theme-accent)' }}
-                  className="inline-flex h-4 w-7 items-center justify-end rounded-full p-0.5"
+                  style={{ backgroundColor: 'var(--theme-sidebar)' }}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-white"
                 >
-                  <span className="h-3 w-3 rounded-full bg-white" />
+                  <ListTodo className="h-3.5 w-3.5" />
                 </span>
+                <span className="text-xs font-bold text-slate-700 tabular-nums">{openTaskCount}</span>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between">
+                <span className="truncate text-xs font-semibold text-slate-800">
+                  {tr(lang, 'บอร์ดงาน', 'Task Board')}
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 transition" />
               </div>
             </button>
 
-            {/* Tile 2: Golden — Import Excel/Docs */}
             <button
               type="button"
               onClick={onOpenImportAnalyze}
-              className="group flex flex-col justify-between rounded-2xl bg-white p-2.5 text-left shadow-xs hover:shadow-md transition"
+              className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-left hover:border-slate-300 hover:bg-white transition"
             >
-              <div
-                style={{ backgroundColor: 'var(--theme-hero)' }}
-                className="flex h-11 items-center justify-between rounded-xl px-3 text-white"
-              >
-                <FileUp className="h-4 w-4" />
-                <span className="text-[10px] font-bold">XLSX</span>
-              </div>
-              <div className="mt-2.5 flex items-center justify-between px-1">
-                <span className="truncate text-[11.5px] font-semibold text-[#232240]">
-                  {tr(lang, 'นำเข้าไฟล์', 'Import')}
-                </span>
+              <div className="flex items-center justify-between">
                 <span
                   style={{ backgroundColor: 'var(--theme-hero)' }}
-                  className="inline-flex h-4 w-7 items-center justify-end rounded-full p-0.5"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-white"
                 >
-                  <span className="h-3 w-3 rounded-full bg-white" />
+                  <FileUp className="h-3.5 w-3.5" />
                 </span>
+                <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-600">
+                  XLSX
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between">
+                <span className="truncate text-xs font-semibold text-slate-800">
+                  {tr(lang, 'นำเข้าเอกสาร', 'Import Files')}
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 transition" />
               </div>
             </button>
 
-            {/* Tile 3: Cyan — AI Co-Pilot */}
             <button
               type="button"
               onClick={onOpenAiTab}
-              className="group flex flex-col justify-between rounded-2xl bg-white p-2.5 text-left shadow-xs hover:shadow-md transition"
+              className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-left hover:border-slate-300 hover:bg-white transition"
             >
-              <div
-                style={{ backgroundColor: 'var(--theme-cyan)' }}
-                className="flex h-11 items-center justify-between rounded-xl px-3 text-white"
-              >
-                <Bot className="h-4 w-4" />
-                <Sparkles className="h-3.5 w-3.5" />
+              <div className="flex items-center justify-between">
+                <span
+                  style={{ backgroundColor: 'var(--theme-accent)' }}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-white"
+                >
+                  <Bot className="h-3.5 w-3.5" />
+                </span>
+                <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-blue-700">
+                  AI
+                </span>
               </div>
-              <div className="mt-2.5 flex items-center justify-between px-1">
-                <span className="truncate text-[11.5px] font-semibold text-[#232240]">
+              <div className="mt-2.5 flex items-center justify-between">
+                <span className="truncate text-xs font-semibold text-slate-800">
                   {tr(lang, 'ผู้ช่วย AI', 'AI Co-Pilot')}
                 </span>
-                <span
-                  style={{ backgroundColor: 'var(--theme-cyan)' }}
-                  className="inline-flex h-4 w-7 items-center justify-end rounded-full p-0.5"
-                >
-                  <span className="h-3 w-3 rounded-full bg-white" />
-                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 transition" />
               </div>
             </button>
 
-            {/* Tile 4: Soft Lavender — Share Team */}
             <button
               type="button"
               onClick={onOpenShareModal}
-              className="group flex flex-col justify-between rounded-2xl border border-[#E6E1F8] bg-white/80 p-2.5 text-left shadow-2xs hover:bg-white hover:shadow-md transition"
+              className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-left hover:border-slate-300 hover:bg-white transition"
             >
-              <div className="flex h-11 items-center justify-between rounded-xl bg-[#EDEAF9] px-3 text-[#6B629E]">
-                <Share2 className="h-4 w-4" />
-                <span className="text-[10.5px] font-bold">{onlineCount}</span>
+              <div className="flex items-center justify-between">
+                <span
+                  style={{ backgroundColor: 'var(--theme-cyan)' }}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-white"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                </span>
+                <span className="text-xs font-bold text-slate-700 tabular-nums">{onlineCount}</span>
               </div>
-              <div className="mt-2.5 flex items-center justify-between px-1">
-                <span className="truncate text-[11.5px] font-semibold text-[#5B5978]">
-                  {tr(lang, 'แชร์ทีม', 'Team Share')}
+              <div className="mt-2.5 flex items-center justify-between">
+                <span className="truncate text-xs font-semibold text-slate-800">
+                  {tr(lang, 'แชร์ทีมงาน', 'Team Share')}
                 </span>
-                <span className="inline-flex h-4 w-7 items-center justify-start rounded-full bg-[#DED8F6] p-0.5">
-                  <span className="h-3 w-3 rounded-full bg-[#9B92C9]" />
-                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 transition" />
               </div>
             </button>
           </div>
         </div>
 
-        {/* 2. VERTICAL PILL BAR STATISTICS CARD (Matches "Statistics of Cleaning" + Phase Picker!) */}
-        <div>
+        {/* 2. PHASE PROGRESS ANALYTICS CARD */}
+        <div className="soft-card p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[16px] font-bold text-[#232240]">
-              {tr(lang, 'สถิติแต่ละเฟส', 'Phase Statistics')}
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {tr(lang, 'สถิติความคืบหน้าแต่ละเฟส', 'Phase Analytics')}
             </h2>
             <button
               type="button"
@@ -858,27 +882,26 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               title={tr(lang, 'เลือกเฟสที่ต้องการแสดง', 'Select phases to display')}
               style={
                 showPhasePicker
-                  ? { backgroundColor: 'var(--theme-sidebar)', color: '#FFFFFF' }
+                  ? { backgroundColor: 'var(--theme-sidebar)', color: '#FFFFFF', borderColor: 'transparent' }
                   : undefined
               }
-              className="panze-icon-btn h-8 w-8"
+              className="panze-icon-btn h-7 w-7"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {showPhasePicker && (
-            <div className="mb-3 rounded-2xl border border-[#E6E1F8] bg-white p-3 text-xs shadow-sm space-y-2">
+            <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-[#232240]">
+                <span className="font-semibold text-slate-900">
                   {tr(lang, 'เลือกเฟสที่ต้องการแสดง', 'Choose phases')}
                 </span>
                 <div className="flex items-center gap-2 text-[10.5px]">
                   <button
                     type="button"
                     onClick={() => persistSelectedPhases(null)}
-                    style={{ color: 'var(--theme-sidebar)' }}
-                    className="font-semibold hover:underline"
+                    className="font-semibold text-blue-700 hover:underline"
                   >
                     {tr(lang, 'เฉพาะที่มีงาน', 'Used')}
                   </button>
@@ -886,7 +909,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   <button
                     type="button"
                     onClick={() => persistSelectedPhases(phases.map((p) => p.id))}
-                    className="font-semibold text-slate-500 hover:text-[#232240]"
+                    className="font-semibold text-slate-600 hover:text-slate-900"
                   >
                     {tr(lang, 'ทั้งหมด', 'All')}
                   </button>
@@ -896,18 +919,18 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 {allPhaseMetrics.map((ph) => (
                   <label
                     key={ph.id}
-                    className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1 hover:bg-[#FAF9FF]"
+                    className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1 hover:bg-white"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <input
                         type="checkbox"
                         checked={effectiveSelectedIds.has(ph.id)}
                         onChange={() => toggleSelectedPhase(ph.id)}
-                        className="h-3.5 w-3.5"
+                        className="h-3.5 w-3.5 rounded border-slate-300"
                       />
-                      <span className="truncate font-medium text-[#232240]">{ph.shortLabel}</span>
+                      <span className="truncate font-medium text-slate-800">{ph.shortLabel}</span>
                     </span>
-                    <span className="text-[10.5px] text-slate-400">
+                    <span className="text-[10.5px] text-slate-500 tabular-nums">
                       {ph.done}/{ph.total}
                     </span>
                   </label>
@@ -916,180 +939,173 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             </div>
           )}
 
-          <div className="rounded-3xl bg-white p-5 shadow-xs">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  {activePhaseObj?.shortLabel ?? tr(lang, 'ภาพรวมเฟส', 'CURRENT PHASE')}
-                </div>
-                <div className="mt-0.5 text-2xl font-extrabold text-[#232240]">
-                  {hoveredBarIdx !== null && phaseSeries[hoveredBarIdx]
-                    ? `${phaseSeries[hoveredBarIdx].pct}%`
-                    : `${stats.progressPercent}%`}
-                </div>
+          <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+            <div>
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                {activePhaseObj?.shortLabel ?? tr(lang, 'ภาพรวมโปรเจ็ค', 'OVERALL')}
               </div>
-
-              {/* Bar / Line Toggle Pill (Matches Orange Bar + Line Switcher!) */}
-              <div className="inline-flex rounded-xl border border-[#ECEAF6] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setChartType('bar')}
-                  style={
-                    chartType === 'bar' ? { backgroundColor: 'var(--theme-hero)' } : undefined
-                  }
-                  className={`rounded-lg p-1.5 transition ${
-                    chartType === 'bar' ? 'text-white' : 'text-slate-400 hover:text-[#232240]'
-                  }`}
-                >
-                  <BarChart3 className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartType('line')}
-                  style={
-                    chartType === 'line' ? { backgroundColor: 'var(--theme-hero)' } : undefined
-                  }
-                  className={`rounded-lg p-1.5 transition ${
-                    chartType === 'line' ? 'text-white' : 'text-slate-400 hover:text-[#232240]'
-                  }`}
-                >
-                  <Activity className="h-3.5 w-3.5" />
-                </button>
+              <div className="mt-0.5 text-2xl font-bold text-slate-900 tabular-nums">
+                {hoveredBarIdx !== null && phaseSeries[hoveredBarIdx]
+                  ? `${phaseSeries[hoveredBarIdx].pct}%`
+                  : `${stats.progressPercent}%`}
               </div>
             </div>
 
-            {phaseSeries.length === 0 ? (
-              <div className="py-8 text-center space-y-2.5">
-                <p className="text-xs text-slate-400">
-                  {phases.length === 0
-                    ? tr(lang, 'ยังไม่ได้กำหนดเฟสของโปรเจ็ค', 'No custom phases defined yet')
-                    : tr(lang, 'กดปุ่มตัวกรองด้านบนเพื่อเลือกเฟส', 'Select phases above to view chart')}
-                </p>
-                {phases.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={onOpenManagePhases}
-                    className="theme-btn-primary inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-semibold"
-                  >
-                    <Plus className="h-3 w-3" />
-                    {tr(lang, 'กำหนดเฟสเอง', 'Define Phases')}
-                  </button>
-                )}
-              </div>
-            ) : chartType === 'bar' ? (
-              /* Vertical Pill Bars (Exact match for cyan bars + highlighted golden bar!) */
-              <div className="mt-5 flex h-40 items-end justify-around gap-2">
-                {phaseSeries.slice(0, 7).map((ph, idx) => {
-                  const isActive = ph.id === project.phase || hoveredBarIdx === idx;
-                  const fillPct = ph.total === 0 ? 8 : Math.max(12, ph.pct);
-                  return (
-                    <div
-                      key={ph.id}
-                      onMouseEnter={() => setHoveredBarIdx(idx)}
-                      onMouseLeave={() => setHoveredBarIdx(null)}
-                      title={`${ph.shortLabel}: ${ph.done}/${ph.total} (${ph.pct}%)`}
-                      className="flex h-full flex-col items-center justify-end gap-2 cursor-pointer"
-                    >
-                      <div className="relative flex h-28 w-2.5 items-end overflow-hidden rounded-full bg-[#F1EFF9]">
-                        <div
-                          className="w-full rounded-full transition-all duration-500"
-                          style={{
-                            height: `${fillPct}%`,
-                            backgroundColor: isActive ? 'var(--theme-hero)' : 'var(--theme-cyan)',
-                          }}
-                        />
-                      </div>
-                      <span
-                        className={`max-w-[44px] truncate text-[10px] font-bold ${
-                          isActive ? 'text-[#232240]' : 'text-slate-400'
-                        }`}
-                      >
-                        {ph.shortLabel.slice(0, 5)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              /* Smooth Line Chart Mode */
-              <div className="mt-4">
-                <svg viewBox="0 0 260 120" className="h-36 w-full overflow-visible">
-                  {(() => {
-                    const pts = phaseSeries.slice(0, 7).map((ph, i, arr) => ({
-                      x: arr.length > 1 ? 16 + (i * 228) / (arr.length - 1) : 130,
-                      y: 16 + ((100 - ph.pct) / 100) * 76,
-                      ph,
-                    }));
-                    const d = pts
-                      .map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`))
-                      .join(' ');
-                    return (
-                      <>
-                        <path
-                          d={d}
-                          fill="none"
-                          stroke="var(--theme-hero)"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        {pts.map((p, idx) => (
-                          <g
-                            key={p.ph.id}
-                            onMouseEnter={() => setHoveredBarIdx(idx)}
-                            onMouseLeave={() => setHoveredBarIdx(null)}
-                            className="cursor-pointer"
-                          >
-                            <circle
-                              cx={p.x}
-                              cy={p.y}
-                              r="4"
-                              fill="#FFFFFF"
-                              stroke="var(--theme-sidebar)"
-                              strokeWidth="2.2"
-                            />
-                            <text
-                              x={p.x}
-                              y="112"
-                              textAnchor="middle"
-                              fontSize="9"
-                              fontWeight="600"
-                              fill="#94A3B8"
-                            >
-                              {p.ph.shortLabel.slice(0, 5)}
-                            </text>
-                          </g>
-                        ))}
-                      </>
-                    );
-                  })()}
-                </svg>
-              </div>
-            )}
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setChartType('bar')}
+                className={`rounded-md p-1.5 transition ${
+                  chartType === 'bar'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartType('line')}
+                className={`rounded-md p-1.5 transition ${
+                  chartType === 'line'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <Activity className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
+
+          {phaseSeries.length === 0 ? (
+            <div className="py-8 text-center space-y-2.5">
+              <p className="text-xs text-slate-500">
+                {phases.length === 0
+                  ? tr(lang, 'ยังไม่ได้กำหนดเฟสของโปรเจ็ค', 'No custom phases defined yet')
+                  : tr(lang, 'กดปุ่มตัวกรองด้านบนเพื่อเลือกเฟส', 'Select phases above to view chart')}
+              </p>
+              {phases.length === 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenManagePhases}
+                  className="theme-btn-primary inline-flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-[11px] font-semibold"
+                >
+                  <Plus className="h-3 w-3" />
+                  {tr(lang, 'กำหนดเฟสเอง', 'Define Phases')}
+                </button>
+              )}
+            </div>
+          ) : chartType === 'bar' ? (
+            <div className="mt-4 flex h-40 items-end justify-around gap-2">
+              {phaseSeries.slice(0, 7).map((ph, idx) => {
+                const isActive = ph.id === project.phase || hoveredBarIdx === idx;
+                const fillPct = ph.total === 0 ? 6 : Math.max(10, ph.pct);
+                return (
+                  <div
+                    key={ph.id}
+                    onMouseEnter={() => setHoveredBarIdx(idx)}
+                    onMouseLeave={() => setHoveredBarIdx(null)}
+                    title={`${ph.shortLabel}: ${ph.done}/${ph.total} (${ph.pct}%)`}
+                    className="flex h-full flex-col items-center justify-end gap-2 cursor-pointer"
+                  >
+                    <div className="relative flex h-28 w-4 items-end overflow-hidden rounded-t-sm bg-slate-100">
+                      <div
+                        className="w-full rounded-t-sm transition-all duration-300"
+                        style={{
+                          height: `${fillPct}%`,
+                          backgroundColor: isActive ? 'var(--theme-accent)' : 'var(--theme-cyan)',
+                        }}
+                      />
+                    </div>
+                    <span
+                      className={`max-w-[46px] truncate text-[10px] font-semibold ${
+                        isActive ? 'text-slate-900' : 'text-slate-500'
+                      }`}
+                    >
+                      {ph.shortLabel.slice(0, 6)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mt-4">
+              <svg viewBox="0 0 260 120" className="h-36 w-full overflow-visible">
+                {(() => {
+                  const pts = phaseSeries.slice(0, 7).map((ph, i, arr) => ({
+                    x: arr.length > 1 ? 16 + (i * 228) / (arr.length - 1) : 130,
+                    y: 16 + ((100 - ph.pct) / 100) * 76,
+                    ph,
+                  }));
+                  const d = pts
+                    .map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`))
+                    .join(' ');
+                  return (
+                    <>
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="var(--theme-accent)"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {pts.map((p, idx) => (
+                        <g
+                          key={p.ph.id}
+                          onMouseEnter={() => setHoveredBarIdx(idx)}
+                          onMouseLeave={() => setHoveredBarIdx(null)}
+                          className="cursor-pointer"
+                        >
+                          <circle
+                            cx={p.x}
+                            cy={p.y}
+                            r="3.5"
+                            fill="#FFFFFF"
+                            stroke="var(--theme-sidebar)"
+                            strokeWidth="2"
+                          />
+                          <text
+                            x={p.x}
+                            y="112"
+                            textAnchor="middle"
+                            fontSize="9"
+                            fontWeight="600"
+                            fill="#64748B"
+                          >
+                            {p.ph.shortLabel.slice(0, 6)}
+                          </text>
+                        </g>
+                      ))}
+                    </>
+                  );
+                })()}
+              </svg>
+            </div>
+          )}
         </div>
 
-        {/* 3. COMPACT SMART NEXT STEPS */}
+        {/* 3. RECOMMENDED NEXT STEPS */}
         {recommendations.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-[#232240]">
-              {tr(lang, 'แนะนำขั้นตอนถัดไป', 'Smart Next Steps')}
+          <div className="soft-card p-4 space-y-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {tr(lang, 'ข้อเสนอแนะถัดไป', 'Recommended Actions')}
             </div>
             {recommendations.slice(0, 2).map((rec) => (
               <div
                 key={rec.id}
-                className="flex items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow-2xs"
+                className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-bold text-[#232240]">{rec.title}</div>
-                  <div className="truncate text-[10.5px] text-slate-400">{rec.reason}</div>
+                  <div className="truncate text-xs font-semibold text-slate-900">{rec.title}</div>
+                  <div className="truncate text-[10.5px] text-slate-500">{rec.reason}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void onExecuteRecommendation(rec)}
-                  className="theme-btn-primary shrink-0 rounded-full px-3 py-1 text-[10.5px] font-semibold"
+                  className="theme-btn-primary shrink-0 rounded-md px-2.5 py-1 text-[10.5px] font-semibold"
                 >
-                  {tr(lang, 'ทำเลย', 'Go')}
+                  {tr(lang, 'ดำเนินการ', 'Execute')}
                 </button>
               </div>
             ))}

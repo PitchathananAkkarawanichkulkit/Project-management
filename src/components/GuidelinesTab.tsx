@@ -25,7 +25,7 @@ export const GuidelinesTab: React.FC<GuidelinesTabProps> = ({
       <div className="soft-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[#232B42]">
+            <h2 className="text-base font-bold text-slate-900">
               {tr(lang, 'เช็คลิสต์คุณภาพและความพร้อมโปรเจ็ค (Project Quality Checklist)', 'Project Quality Checklist')}
             </h2>
             <p className="text-xs text-slate-400">

@@ -712,7 +712,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                           >
                             <Diamond className="h-3.5 w-3.5 fill-white text-white" />
                           </span>
-                          <span className="whitespace-nowrap rounded-md bg-white/95 px-1.5 py-0.5 text-[10.5px] font-bold text-[#232240] shadow-2xs border border-amber-200">
+                          <span className="whitespace-nowrap rounded-md bg-white/95 px-1.5 py-0.5 text-[10.5px] font-bold text-slate-900 shadow-2xs border border-amber-200">
                             {task.title}
                             {isActiveDrag && (
                               <span className="ml-1 text-amber-600">
@@ -746,7 +746,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                             onUpdateTask ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                           } ${
                             isActiveDrag
-                              ? 'ring-2 ring-[#232240] shadow-md opacity-95'
+                              ? 'ring-2 ring-slate-900 shadow-md opacity-95'
                               : isOverdue || isInvalidRange
                               ? 'ring-2 ring-[#EC2873] ring-offset-1'
                               : ''
@@ -802,7 +802,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
 
                           {/* Live Drag Date Preview Pill */}
                           {isActiveDrag && (
-                            <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#232240] px-2 py-0.5 text-[9.5px] font-bold text-white shadow-md">
+                            <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900 px-2 py-0.5 text-[9.5px] font-bold text-white shadow-md">
                               {toIsoDay(displayStart)} → {toIsoDay(displayEnd)}
                             </span>
                           )}
