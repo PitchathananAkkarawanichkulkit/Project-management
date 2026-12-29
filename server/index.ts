@@ -6,6 +6,7 @@ import path from 'node:path';
 import { marked } from 'marked';
 import { VoxPilotDatabase } from '../electron/db';
 import { MssqlProjectDatabase } from './mssqlDb';
+import { PostgresProjectDatabase } from './postgresDb';
 import { runAiAssistant } from '../electron/ai';
 import {
   analyzeDocumentsAndBuildPlan,
@@ -181,7 +182,14 @@ function buildPrintableHtml(title: string, subtitle: string, bodyHtml: string): 
 </html>`;
 }
 
-async function readRawBody(req: IncomingMessage): Promise<Buffer> {
+type VercelCompatibleRequest = IncomingMessage & { body?: unknown };
+
+async function readRawBody(req: VercelCompatibleRequest): Promise<Buffer> {
+  if (req.body !== undefined) {
+    if (Buffer.isBuffer(req.body)) return req.body;
+    if (typeof req.body === 'string') return Buffer.from(req.body, 'utf-8');
+    return Buffer.from(JSON.stringify(req.body), 'utf-8');
+  }
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -199,7 +207,28 @@ async function readRawBody(req: IncomingMessage): Promise<Buffer> {
   });
 }
 
-async function readJsonBody<T>(req: IncomingMessage): Promise<T> {
+async function readJsonBody<T>(req: VercelCompatibleRequest): Promise<T> {
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      const trimmed = req.body.trim();
+      if (!trimmed) return {} as T;
+      try {
+        return JSON.parse(trimmed) as T;
+      } catch {
+        const err = new Error('Invalid JSON request body') as Error & { statusCode?: number };
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+    if (Buffer.isBuffer(req.body)) {
+      const trimmed = req.body.toString('utf-8').trim();
+      if (!trimmed) return {} as T;
+      return JSON.parse(trimmed) as T;
+    }
+    if (req.body && typeof req.body === 'object') {
+      return req.body as T;
+    }
+  }
   const buf = await readRawBody(req);
   const text = buf.toString('utf-8').trim();
   if (!text) return {} as T;
@@ -246,102 +275,43 @@ function resolveDefaultDbPath(): string {
   return targetPath;
 }
 
-export type AnyProjectDb = VoxPilotDatabase | MssqlProjectDatabase;
+export type AnyProjectDb = VoxPilotDatabase | MssqlProjectDatabase | PostgresProjectDatabase;
+export type ServerDbEngine = 'mssql' | 'postgres' | 'sqlite';
+
+function isTeamAuthDb(
+  db: AnyProjectDb
+): db is MssqlProjectDatabase | PostgresProjectDatabase {
+  return db instanceof MssqlProjectDatabase || db instanceof PostgresProjectDatabase;
+}
+
+export interface ApiRequestHandlerOptions {
+  db: AnyProjectDb;
+  dbEngine: ServerDbEngine;
+  distDir?: string;
+  sseClients?: Set<ServerResponse>;
+  broadcastEvent?: (ev: LiveSyncEvent) => void;
+  getShareInfo?: () => {
+    isWebMode: boolean;
+    localUrl: string;
+    networkUrls: string[];
+    onlineCount: number;
+  };
+  isServerless?: boolean;
+}
 
 export interface WebServerHandle {
   server: http.Server;
   db: AnyProjectDb;
-  dbEngine: 'mssql' | 'sqlite';
+  dbEngine: ServerDbEngine;
   port: number;
   close: () => Promise<void>;
 }
 
-export async function startWebServer(options?: {
-  port?: number;
-  host?: string;
-  dbPath?: string;
-  distDir?: string;
-  silent?: boolean;
-}): Promise<WebServerHandle> {
-  loadDotEnvIfPresent();
-  const defaultSqlitePath = options?.dbPath ?? resolveDefaultDbPath();
-  const distDir = options?.distDir ?? path.resolve(process.cwd(), 'dist');
-  const host = options?.host ?? process.env.HOST ?? '0.0.0.0';
-  const port = options?.port ?? Number(process.env.PORT || 3000);
-
-  const useMssql =
-    !options?.dbPath &&
-    ((process.env.DATABASE_TYPE || '').toLowerCase() === 'mssql' ||
-      Boolean(process.env.MSSQL_SERVER));
-
-  let db: AnyProjectDb;
-  let dbEngine: 'mssql' | 'sqlite' = 'sqlite';
-
-  if (useMssql) {
-    const mssqlDb = new MssqlProjectDatabase({
-      server: process.env.MSSQL_SERVER || 'localhost',
-      database: process.env.MSSQL_DATABASE || 'ProjectManagementPM',
-      auth: (process.env.MSSQL_AUTH || 'windows').toLowerCase() === 'sql' ? 'sql' : 'windows',
-      odbcDriver: process.env.MSSQL_ODBC_DRIVER || 'ODBC Driver 18 for SQL Server',
-      port: process.env.MSSQL_PORT ? Number(process.env.MSSQL_PORT) : 1433,
-      user: process.env.MSSQL_USER || '',
-      password: process.env.MSSQL_PASSWORD || '',
-      encrypt: process.env.MSSQL_ENCRYPT === 'true',
-      trustServerCertificate: process.env.MSSQL_TRUST_CERT !== 'false',
-    });
-    await mssqlDb.init(defaultSqlitePath);
-    db = mssqlDb;
-    dbEngine = 'mssql';
-  } else {
-    const sqliteDb = new VoxPilotDatabase(defaultSqlitePath);
-    await sqliteDb.init();
-    db = sqliteDb;
-    dbEngine = 'sqlite';
-  }
-
-  const sseClients = new Set<ServerResponse>();
-  const broadcastEvent = (ev: LiveSyncEvent) => {
-    const line = `data: ${JSON.stringify(ev)}\n\n`;
-    for (const client of sseClients) {
-      try {
-        client.write(line);
-      } catch {
-        sseClients.delete(client);
-      }
-    }
-  };
-
-  const getLanUrls = (listenPort: number): string[] => {
-    const nets = os.networkInterfaces();
-    const ips: string[] = [];
-    for (const iface of Object.values(nets)) {
-      for (const info of iface ?? []) {
-        if (info.family === 'IPv4' && !info.internal) {
-          ips.push(info.address);
-        }
-      }
-    }
-    // Prioritize real Wi-Fi/LAN subnets (192.168.*, 10.*) ahead of virtual adapters (172.*)
-    ips.sort((a, b) => {
-      const score = (ip: string) =>
-        ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : 2;
-      return score(a) - score(b);
-    });
-    return ips.map((ip) => `http://${ip}:${listenPort}`);
-  };
-
-  const heartbeatTimer = setInterval(() => {
-    for (const client of sseClients) {
-      try {
-        client.write(': ping\n\n');
-      } catch {
-        sseClients.delete(client);
-      }
-    }
-  }, 25_000);
-  heartbeatTimer.unref?.();
-
-  let actualPortRef = port;
+export function createApiRequestHandler(opts: ApiRequestHandlerOptions) {
+  const { db, dbEngine, distDir } = opts;
+  const sseClients = opts.sseClients ?? new Set<ServerResponse>();
+  const broadcastEvent = opts.broadcastEvent ?? (() => {});
+  const isServerless = Boolean(opts.isServerless);
 
   const READ_ONLY_ALLOWED_POSTS = new Set([
     '/api/docs/parse',
@@ -349,7 +319,7 @@ export async function startWebServer(options?: {
     '/api/docs/export-html',
   ]);
 
-  const server = http.createServer(async (req, res) => {
+  return async (req: VercelCompatibleRequest, res: ServerResponse): Promise<void> => {
     try {
       const method = req.method ?? 'GET';
       const urlObj = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -378,7 +348,7 @@ export async function startWebServer(options?: {
 
         // Team Authentication & Roles API
         if (method === 'GET' && pathname === '/api/auth/me') {
-          const users = db instanceof MssqlProjectDatabase ? await db.listUsers() : [];
+          const users = isTeamAuthDb(db) ? await db.listUsers() : [];
           return sendJson(res, 200, {
             user: currentUser,
             hasUsers: users.length > 0,
@@ -386,8 +356,11 @@ export async function startWebServer(options?: {
           });
         }
         if (method === 'POST' && pathname === '/api/auth/login') {
-          if (!(db instanceof MssqlProjectDatabase)) {
-            return sendJson(res, 400, { ok: false, error: 'Team Auth requires Microsoft SQL Server mode' });
+          if (!isTeamAuthDb(db)) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: 'Team Auth requires Microsoft SQL Server or Supabase PostgreSQL mode',
+            });
           }
           const body = await readJsonBody<{ username: string; password: string }>(req);
           const found = await db.findUserByUsername(body.username || '');
@@ -405,8 +378,11 @@ export async function startWebServer(options?: {
           return sendJson(res, 200, { ok: true, user, token });
         }
         if (method === 'POST' && pathname === '/api/auth/register') {
-          if (!(db instanceof MssqlProjectDatabase)) {
-            return sendJson(res, 400, { ok: false, error: 'Team Auth requires Microsoft SQL Server mode' });
+          if (!isTeamAuthDb(db)) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: 'Team Auth requires Microsoft SQL Server or Supabase PostgreSQL mode',
+            });
           }
           const body = await readJsonBody<{
             username: string;
@@ -449,7 +425,7 @@ export async function startWebServer(options?: {
           return sendJson(res, 201, { ok: true, user, token });
         }
         if (method === 'GET' && pathname === '/api/auth/users') {
-          if (!(db instanceof MssqlProjectDatabase)) return sendJson(res, 200, []);
+          if (!isTeamAuthDb(db)) return sendJson(res, 200, []);
           const users = await db.listUsers();
           return sendJson(
             res,
@@ -465,7 +441,7 @@ export async function startWebServer(options?: {
         }
         const deleteUserMatch = pathname.match(/^\/api\/auth\/users\/([^/]+)$/);
         if (method === 'DELETE' && deleteUserMatch) {
-          if (!(db instanceof MssqlProjectDatabase)) return sendJson(res, 200, { deleted: false });
+          if (!isTeamAuthDb(db)) return sendJson(res, 200, { deleted: false });
           if (currentUser?.role !== 'admin') {
             return sendJson(res, 403, { error: 'Admin role required' });
           }
@@ -475,6 +451,9 @@ export async function startWebServer(options?: {
 
         // Real-Time Server-Sent Events stream for team live sync & presence
         if (method === 'GET' && pathname === '/api/events') {
+          if (isServerless) {
+            return sendJson(res, 200, { mode: 'poll', onlineCount: 1 });
+          }
           res.writeHead(200, {
             'Content-Type': 'text/event-stream; charset=utf-8',
             'Cache-Control': 'no-cache, no-transform',
@@ -490,11 +469,15 @@ export async function startWebServer(options?: {
         }
 
         if (method === 'GET' && pathname === '/api/share/info') {
+          if (opts.getShareInfo) {
+            return sendJson(res, 200, opts.getShareInfo());
+          }
+          const origin = req.headers.host ? `https://${req.headers.host}` : '';
           return sendJson(res, 200, {
             isWebMode: true,
-            localUrl: `http://localhost:${actualPortRef}`,
-            networkUrls: getLanUrls(actualPortRef),
-            onlineCount: Math.max(1, sseClients.size),
+            localUrl: origin,
+            networkUrls: origin ? [origin] : [],
+            onlineCount: 1,
           });
         }
 
@@ -512,7 +495,12 @@ export async function startWebServer(options?: {
         }
 
         if (method === 'GET' && pathname === '/api/health') {
-          return sendJson(res, 200, { ok: true, dbPath: db.getPath(), dbEngine });
+          return sendJson(res, 200, {
+            ok: true,
+            dbPath: db.getPath(),
+            dbEngine,
+            serverless: isServerless,
+          });
         }
 
         // Projects
@@ -941,9 +929,9 @@ ${tasksMd || '-'}
           return sendJson(res, 200, { dbPath: db.getPath(), dbEngine });
         }
         if (method === 'GET' && pathname === '/api/db/backup') {
-          if (db instanceof MssqlProjectDatabase) {
+          if (isTeamAuthDb(db)) {
             const jsonBuf = await db.exportJsonBackupBuffer();
-            const fileName = `project-management-mssql-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            const fileName = `project-management-${dbEngine}-backup-${new Date().toISOString().slice(0, 10)}.json`;
             res.writeHead(200, {
               'Content-Type': 'application/json; charset=utf-8',
               'Content-Disposition': `attachment; filename="${fileName}"`,
@@ -963,9 +951,12 @@ ${tasksMd || '-'}
           return;
         }
         if (method === 'POST' && pathname === '/api/db/restore') {
-          if (db instanceof MssqlProjectDatabase) {
+          if (isTeamAuthDb(db)) {
             return sendJson(res, 400, {
-              error: 'Use SQL Server Management Studio (SSMS) to restore Microsoft SQL Server backups',
+              error:
+                dbEngine === 'postgres'
+                  ? 'Use Supabase Dashboard / pg_restore to restore PostgreSQL backups'
+                  : 'Use SQL Server Management Studio (SSMS) to restore Microsoft SQL Server backups',
             });
           }
           const body = await readRawBody(req);
@@ -976,6 +967,10 @@ ${tasksMd || '-'}
         }
 
         return sendJson(res, 404, { error: `API route not found: ${method} ${pathname}` });
+      }
+
+      if (!distDir) {
+        return sendJson(res, 404, { error: `Route not found: ${method} ${pathname}` });
       }
 
       // === Static Frontend Serving (dist/) ===
@@ -1010,6 +1005,126 @@ ${tasksMd || '-'}
         sendJson(res, statusCode, { error: message });
       }
     }
+  };
+}
+
+export async function startWebServer(options?: {
+  port?: number;
+  host?: string;
+  dbPath?: string;
+  distDir?: string;
+  silent?: boolean;
+}): Promise<WebServerHandle> {
+  loadDotEnvIfPresent();
+  const defaultSqlitePath = options?.dbPath ?? resolveDefaultDbPath();
+  const distDir = options?.distDir ?? path.resolve(process.cwd(), 'dist');
+  const host = options?.host ?? process.env.HOST ?? '0.0.0.0';
+  const port = options?.port ?? Number(process.env.PORT || 3000);
+
+  const dbTypeEnv = (process.env.DATABASE_TYPE || '').toLowerCase();
+  const pgConnStr =
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.SUPABASE_DB_URL ||
+    '';
+
+  const usePostgres =
+    !options?.dbPath && (dbTypeEnv === 'postgres' || dbTypeEnv === 'postgresql' || (dbTypeEnv === '' && Boolean(pgConnStr)));
+  const useMssql =
+    !options?.dbPath &&
+    !usePostgres &&
+    (dbTypeEnv === 'mssql' || Boolean(process.env.MSSQL_SERVER));
+
+  let db: AnyProjectDb;
+  let dbEngine: ServerDbEngine = 'sqlite';
+
+  if (usePostgres && pgConnStr) {
+    const pgDb = new PostgresProjectDatabase({ connectionString: pgConnStr });
+    await pgDb.init();
+    db = pgDb;
+    dbEngine = 'postgres';
+  } else if (useMssql) {
+    const mssqlDb = new MssqlProjectDatabase({
+      server: process.env.MSSQL_SERVER || 'localhost',
+      database: process.env.MSSQL_DATABASE || 'ProjectManagementPM',
+      auth: (process.env.MSSQL_AUTH || 'windows').toLowerCase() === 'sql' ? 'sql' : 'windows',
+      odbcDriver: process.env.MSSQL_ODBC_DRIVER || 'ODBC Driver 18 for SQL Server',
+      port: process.env.MSSQL_PORT ? Number(process.env.MSSQL_PORT) : 1433,
+      user: process.env.MSSQL_USER || '',
+      password: process.env.MSSQL_PASSWORD || '',
+      encrypt: process.env.MSSQL_ENCRYPT === 'true',
+      trustServerCertificate: process.env.MSSQL_TRUST_CERT !== 'false',
+    });
+    await mssqlDb.init(defaultSqlitePath);
+    db = mssqlDb;
+    dbEngine = 'mssql';
+  } else {
+    const sqliteDb = new VoxPilotDatabase(defaultSqlitePath);
+    await sqliteDb.init();
+    db = sqliteDb;
+    dbEngine = 'sqlite';
+  }
+
+  const sseClients = new Set<ServerResponse>();
+  const broadcastEvent = (ev: LiveSyncEvent) => {
+    const line = `data: ${JSON.stringify(ev)}\n\n`;
+    for (const client of sseClients) {
+      try {
+        client.write(line);
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  };
+
+  const getLanUrls = (listenPort: number): string[] => {
+    const nets = os.networkInterfaces();
+    const ips: string[] = [];
+    for (const iface of Object.values(nets)) {
+      for (const info of iface ?? []) {
+        if (info.family === 'IPv4' && !info.internal) {
+          ips.push(info.address);
+        }
+      }
+    }
+    ips.sort((a, b) => {
+      const score = (ip: string) =>
+        ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : 2;
+      return score(a) - score(b);
+    });
+    return ips.map((ip) => `http://${ip}:${listenPort}`);
+  };
+
+  const heartbeatTimer = setInterval(() => {
+    for (const client of sseClients) {
+      try {
+        client.write(': ping\n\n');
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  }, 25_000);
+  heartbeatTimer.unref?.();
+
+  let actualPortRef = port;
+
+  const requestHandler = createApiRequestHandler({
+    db,
+    dbEngine,
+    distDir,
+    sseClients,
+    broadcastEvent,
+    getShareInfo: () => ({
+      isWebMode: true,
+      localUrl: `http://localhost:${actualPortRef}`,
+      networkUrls: getLanUrls(actualPortRef),
+      onlineCount: Math.max(1, sseClients.size),
+    }),
+    isServerless: false,
+  });
+
+  const server = http.createServer((req, res) => {
+    void requestHandler(req, res);
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -1029,7 +1144,15 @@ ${tasksMd || '-'}
     for (const netUrl of getLanUrls(actualPort)) {
       console.log(`  Network:  ${netUrl}`);
     }
-    console.log(`  Engine:   ${dbEngine === 'mssql' ? 'Microsoft SQL Server' : 'SQLite'}`);
+    console.log(
+      `  Engine:   ${
+        dbEngine === 'postgres'
+          ? 'PostgreSQL (Supabase)'
+          : dbEngine === 'mssql'
+          ? 'Microsoft SQL Server'
+          : 'SQLite'
+      }`
+    );
     console.log(`  Database: ${db.getPath()}`);
     console.log('=======================================================');
     console.log('');
@@ -1053,7 +1176,7 @@ ${tasksMd || '-'}
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
       });
-      if (db instanceof MssqlProjectDatabase) {
+      if (isTeamAuthDb(db)) {
         await db.close();
       }
     },

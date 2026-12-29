@@ -399,7 +399,15 @@ function createRemoteApiBridge(): VoxPilotBridge {
     share: {
       getInfo: () => apiJson<ShareInfo>('/api/share/info'),
       subscribeEvents: (onEvent: (event: LiveSyncEvent) => void) => {
-        if (typeof EventSource === 'undefined') return () => {};
+        // On Vercel Serverless + Supabase, use gentle visibility-aware polling instead of long-lived SSE
+        if (detectedServerlessMode || typeof EventSource === 'undefined') {
+          const timer = window.setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+              onEvent({ type: 'sync', reason: 'cloud:poll' });
+            }
+          }, 12_000);
+          return () => window.clearInterval(timer);
+        }
         const es = new EventSource('/api/events');
         es.onmessage = (msg) => {
           try {
@@ -456,10 +464,12 @@ function createRemoteApiBridge(): VoxPilotBridge {
   };
 }
 
+let detectedServerlessMode = false;
+
 /**
  * Smart Web Bridge:
- * - Auto-detects our Node.js + SQLite API server via GET /api/health
- * - If deployed to static hosting (such as Vercel, Netlify, GitHub Pages) where /api/* returns 404,
+ * - Auto-detects our Node.js + SQLite / MS SQL / Supabase PostgreSQL API server via GET /api/health
+ * - If deployed to static hosting where /api/health is unavailable or unconfigured (503),
  *   seamlessly falls back to full Browser Standalone Mode (localStorage + client-side Excel/AI/PDF).
  */
 export function createWebBridge(): VoxPilotBridge {
@@ -477,18 +487,21 @@ export function createWebBridge(): VoxPilotBridge {
       detectionPromise = (async () => {
         try {
           const controller = new AbortController();
-          const timer = window.setTimeout(() => controller.abort(), 2500);
+          const timer = window.setTimeout(() => controller.abort(), 4500);
           const res = await fetch('/api/health', { signal: controller.signal });
           window.clearTimeout(timer);
           if (res.ok) {
             const ct = res.headers.get('content-type') || '';
             if (ct.includes('application/json')) {
-              const data = (await res.json()) as { ok?: boolean };
-              if (data?.ok) return remote;
+              const data = (await res.json()) as { ok?: boolean; serverless?: boolean };
+              if (data?.ok) {
+                detectedServerlessMode = Boolean(data.serverless);
+                return remote;
+              }
             }
           }
         } catch {
-          // No Node.js API server reachable -> use Browser Standalone Mode
+          // No API server reachable -> use Browser Standalone Mode
         }
         return local;
       })();

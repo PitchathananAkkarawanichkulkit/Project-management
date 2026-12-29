@@ -20,5 +20,5 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src", "shared", "electron", "server", "tests"]
+  "include": ["src", "shared", "electron", "server", "api", "tests"]
 }
