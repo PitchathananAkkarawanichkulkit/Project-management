@@ -329,9 +329,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
     setRunningBulk(true);
     try {
       const targets = tasks.filter((t) => selectedSet.has(t.id));
-      for (const t of targets) {
-        await fn(t);
-      }
+      await Promise.all(targets.map((t) => fn(t)));
       setSelectedIds([]);
       setBulkOwner('');
       setBulkCategory('');

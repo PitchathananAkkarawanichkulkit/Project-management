@@ -49,7 +49,12 @@ import {
   THEME_PRESETS,
   type AppThemeConfig,
 } from './theme';
-import { daysUntilDate } from '@shared/advisor';
+import {
+  computeNextStepRecommendations,
+  computeProjectAlerts,
+  computeProjectStats,
+  daysUntilDate,
+} from '@shared/advisor';
 import { buildInboxNotifications, loadArchivedInboxIds } from '@shared/inbox';
 import { buildProjectIcs, buildTaskNotificationText } from '@shared/integrations';
 import {
@@ -588,12 +593,74 @@ export function App() {
     return true;
   };
 
+  const patchBundleState = useCallback(
+    (
+      updater: (prev: ProjectDetailBundle) => { project: ProjectWithStats; tasks: Task[] } | null
+    ) => {
+      setBundle((prev) => {
+        if (!prev) return prev;
+        const next = updater(prev);
+        if (!next) return prev;
+        const stats = computeProjectStats(next.tasks, prev.documents, prev.guidelines);
+        const projectWithStats: ProjectWithStats = { ...next.project, stats };
+        const recommendations = computeNextStepRecommendations(
+          projectWithStats,
+          next.tasks,
+          prev.documents,
+          prev.guidelines
+        );
+        const alerts = computeProjectAlerts(projectWithStats, next.tasks);
+        setProjects((list) =>
+          list.map((p) => (p.id === projectWithStats.id ? projectWithStats : p))
+        );
+        return {
+          ...prev,
+          project: projectWithStats,
+          tasks: next.tasks,
+          recommendations,
+          alerts,
+        };
+      });
+    },
+    []
+  );
+
   const handleUpdateProject = async (input: UpdateProjectInput) => {
     if (guardReadOnly()) return;
+    const prevBundle = bundle;
+    if (bundle && bundle.project.id === input.id) {
+      patchBundleState((prev) => {
+        if (prev.project.id !== input.id) return null;
+        return {
+          project: {
+            ...prev.project,
+            ...input,
+            customPhases: input.customPhases ?? prev.project.customPhases,
+            customCategories: input.customCategories ?? prev.project.customCategories,
+            customFields: input.customFields ?? prev.project.customFields,
+            automationRules: input.automationRules ?? prev.project.automationRules,
+            teamMembers: input.teamMembers ?? prev.project.teamMembers,
+          },
+          tasks: prev.tasks,
+        };
+      });
+    }
     try {
-      await window.voxpilot.projects.update(input);
-      await refreshCurrent(input.id);
+      const updated = await window.voxpilot.projects.update(input);
+      if (updated) {
+        patchBundleState((prev) => {
+          if (prev.project.id !== input.id) return null;
+          return {
+            project: { ...prev.project, ...updated, stats: prev.project.stats },
+            tasks: prev.tasks,
+          };
+        });
+      }
+      if (!bundle || bundle.project.id !== input.id) {
+        await refreshCurrent(input.id);
+      }
     } catch (err) {
+      if (prevBundle) setBundle(prevBundle);
       reportError(err, 'บันทึกข้อมูลโปรเจ็คไม่สำเร็จ', 'Failed to update project');
       throw err;
     }
@@ -601,14 +668,19 @@ export function App() {
 
   const handleSaveCustomCategories = async (nextCategories: string[]) => {
     if (!bundle || guardReadOnly()) return;
+    const prevBundle = bundle;
+    patchBundleState((prev) => ({
+      project: { ...prev.project, customCategories: nextCategories },
+      tasks: prev.tasks,
+    }));
     try {
       await window.voxpilot.projects.update({
         id: bundle.project.id,
         customCategories: nextCategories,
       });
-      await refreshCurrent(bundle.project.id);
       flashToast(tr(lang, 'บันทึกหมวดหมู่เรียบร้อยแล้ว', 'Categories saved'));
     } catch (err) {
+      setBundle(prevBundle);
       reportError(err, 'บันทึกหมวดหมู่ไม่สำเร็จ', 'Failed to save categories');
     }
   };
@@ -617,25 +689,43 @@ export function App() {
     if (!bundle || guardReadOnly()) return;
     const clean = categoryName.trim();
     const lower = clean.toLowerCase();
-    try {
-      const nextCategories = (bundle.project.customCategories ?? []).filter(
-        (c) => c.trim().toLowerCase() !== lower
-      );
-      await window.voxpilot.projects.update({
-        id: bundle.project.id,
-        customCategories: nextCategories,
-      });
-      const affected = bundle.tasks.filter((t) =>
+    const prevBundle = bundle;
+    const nextCategories = (bundle.project.customCategories ?? []).filter(
+      (c) => c.trim().toLowerCase() !== lower
+    );
+    const affected = bundle.tasks.filter((t) =>
+      (t.tags ?? []).some((tag) => tag.trim().toLowerCase() === lower)
+    );
+    // 0ms optimistic update
+    patchBundleState((prev) => ({
+      project: { ...prev.project, customCategories: nextCategories },
+      tasks: prev.tasks.map((t) =>
         (t.tags ?? []).some((tag) => tag.trim().toLowerCase() === lower)
+          ? { ...t, tags: (t.tags ?? []).filter((tag) => tag.trim().toLowerCase() !== lower) }
+          : t
+      ),
+    }));
+    try {
+      await Promise.all([
+        window.voxpilot.projects.update({
+          id: bundle.project.id,
+          customCategories: nextCategories,
+        }),
+        ...affected.map((task) =>
+          window.voxpilot.tasks.update({
+            id: task.id,
+            tags: (task.tags ?? []).filter((tag) => tag.trim().toLowerCase() !== lower),
+            actor: myName || 'Team',
+          })
+        ),
+      ]);
+      setAllTasks((prev) =>
+        prev.map((t) =>
+          affected.some((a) => a.id === t.id)
+            ? { ...t, tags: (t.tags ?? []).filter((tag) => tag.trim().toLowerCase() !== lower) }
+            : t
+        )
       );
-      for (const task of affected) {
-        await window.voxpilot.tasks.update({
-          id: task.id,
-          tags: (task.tags ?? []).filter((tag) => tag.trim().toLowerCase() !== lower),
-          actor: myName || 'Team',
-        });
-      }
-      await refreshCurrent(bundle.project.id);
       flashToast(
         tr(
           lang,
@@ -648,6 +738,7 @@ export function App() {
         )
       );
     } catch (err) {
+      setBundle(prevBundle);
       reportError(err, 'ลบหมวดหมู่ไม่สำเร็จ', 'Failed to delete category');
     }
   };
@@ -751,8 +842,29 @@ export function App() {
   const handleCreateTask = async (input: CreateTaskInput) => {
     if (guardReadOnly()) return;
     try {
-      await window.voxpilot.tasks.create(input);
-      await refreshCurrent();
+      const created = await window.voxpilot.tasks.create(input);
+      if (bundle && bundle.project.id === created.projectId) {
+        patchBundleState((prev) => {
+          if (prev.project.id !== created.projectId) return null;
+          if (prev.tasks.some((t) => t.id === created.id)) return null;
+          return { project: prev.project, tasks: [...prev.tasks, created] };
+        });
+        setAllTasks((prev) =>
+          prev.some((t) => t.id === created.id)
+            ? prev
+            : [
+                ...prev,
+                {
+                  ...created,
+                  projectName: bundle.project.name,
+                  projectCode: bundle.project.code,
+                  projectPhases: bundle.project.customPhases,
+                },
+              ]
+        );
+      } else {
+        await refreshCurrent();
+      }
     } catch (err) {
       reportError(err, 'สร้างงานไม่สำเร็จ', 'Failed to create task');
     }
@@ -760,30 +872,96 @@ export function App() {
 
   const handleUpdateTask = async (input: UpdateTaskInput) => {
     if (guardReadOnly()) return;
+    const prevBundle = bundle;
+    const prevAllTasks = allTasks;
+    // 0ms optimistic update (functional updater prevents race conditions during bulk saves)
+    patchBundleState((prev) => {
+      if (!prev.tasks.some((t) => t.id === input.id)) return null;
+      return {
+        project: prev.project,
+        tasks: prev.tasks.map((t) =>
+          t.id === input.id
+            ? ({ ...t, ...input, updatedAt: new Date().toISOString() } as Task)
+            : t
+        ),
+      };
+    });
+    setAllTasks((prev) =>
+      prev.map((t) =>
+        t.id === input.id
+          ? ({ ...t, ...input, updatedAt: new Date().toISOString() } as CrossProjectTask)
+          : t
+      )
+    );
     try {
-      await window.voxpilot.tasks.update(input);
-      await refreshCurrent();
+      const updated = await window.voxpilot.tasks.update(input);
+      if (updated) {
+        patchBundleState((prev) => {
+          if (prev.project.id !== updated.projectId) return null;
+          return {
+            project: prev.project,
+            tasks: prev.tasks.map((t) => (t.id === updated.id ? updated : t)),
+          };
+        });
+        setAllTasks((prev) =>
+          prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t))
+        );
+      }
     } catch (err) {
+      if (prevBundle) setBundle(prevBundle);
+      setAllTasks(prevAllTasks);
       reportError(err, 'บันทึกงานไม่สำเร็จ', 'Failed to update task');
     }
   };
 
   const handleDeleteTask = async (taskId: string) => {
     if (guardReadOnly()) return;
+    const prevBundle = bundle;
+    const prevAllTasks = allTasks;
+    // 0ms optimistic removal
+    patchBundleState((prev) => {
+      if (!prev.tasks.some((t) => t.id === taskId)) return null;
+      return {
+        project: prev.project,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+      };
+    });
+    setAllTasks((prev) => prev.filter((t) => t.id !== taskId));
     try {
       await window.voxpilot.tasks.delete(taskId);
-      await refreshCurrent();
     } catch (err) {
+      if (prevBundle) setBundle(prevBundle);
+      setAllTasks(prevAllTasks);
       reportError(err, 'ลบงานไม่สำเร็จ', 'Failed to delete task');
     }
   };
 
   const handleDuplicateTask = async (taskId: string) => {
     if (guardReadOnly()) return;
-    const copy = await window.voxpilot.tasks.duplicate(taskId);
-    await refreshCurrent();
-    if (copy) {
-      flashToast(tr(lang, `คัดลอกงาน "${copy.title}" เรียบร้อยแล้ว`, `Duplicated "${copy.title}"`));
+    try {
+      const copy = await window.voxpilot.tasks.duplicate(taskId);
+      if (copy) {
+        if (bundle && bundle.project.id === copy.projectId) {
+          patchBundleState((prev) => {
+            if (prev.project.id !== copy.projectId) return null;
+            return { project: prev.project, tasks: [...prev.tasks, copy] };
+          });
+          setAllTasks((prev) => [
+            ...prev,
+            {
+              ...copy,
+              projectName: bundle.project.name,
+              projectCode: bundle.project.code,
+              projectPhases: bundle.project.customPhases,
+            },
+          ]);
+        } else {
+          await refreshCurrent();
+        }
+        flashToast(tr(lang, `คัดลอกงาน "${copy.title}" เรียบร้อยแล้ว`, `Duplicated "${copy.title}"`));
+      }
+    } catch (err) {
+      reportError(err, 'คัดลอกงานไม่สำเร็จ', 'Failed to duplicate task');
     }
   };
 

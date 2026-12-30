@@ -125,6 +125,8 @@ export class PostgresProjectDatabase {
         max: 5,
         idleTimeoutMillis: 20_000,
         connectionTimeoutMillis: 12_000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
       });
     }
     return this.pool;
@@ -157,15 +159,22 @@ export class PostgresProjectDatabase {
   }
 
   private async ensureSchema(): Promise<void> {
-    // Fast-path: skip DDL locks on warm/existing Supabase databases
+    // Fast-path: read-only check skips DDL locks on warm/existing Supabase databases
     try {
-      const check = await this.queryAll<{ tbl: string | null }>(
-        "SELECT to_regclass('public.project_files') AS tbl"
+      const check = await this.queryAll<{ has_files: string | null; has_cats: boolean }>(
+        `SELECT
+           to_regclass('public.project_files') AS has_files,
+           EXISTS (
+             SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'projects' AND column_name = 'custom_categories_json'
+           ) AS has_cats`
       );
-      if (check[0]?.tbl) {
-        await this.exec(
-          "ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS custom_categories_json TEXT NOT NULL DEFAULT '[]'"
-        );
+      if (check[0]?.has_files) {
+        if (!check[0].has_cats) {
+          await this.exec(
+            "ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS custom_categories_json TEXT NOT NULL DEFAULT '[]'"
+          );
+        }
         return;
       }
     } catch {
@@ -430,11 +439,14 @@ export class PostgresProjectDatabase {
   }
 
   async listProjects(): Promise<ProjectWithStats[]> {
+    // Lightweight stats projection: skips large documents.content and task attachments/comments/activities
     const [projRows, taskRows, docRows, guideRows] = await Promise.all([
       this.queryAll('SELECT * FROM projects ORDER BY updated_at DESC'),
-      this.queryAll('SELECT * FROM tasks'),
-      this.queryAll('SELECT * FROM documents'),
-      this.queryAll('SELECT * FROM guidelines'),
+      this.queryAll(
+        'SELECT id, project_id, phase, status, priority, due_date, start_date, tags_json, is_milestone, subtasks_json, estimated_hours, logged_minutes FROM tasks'
+      ),
+      this.queryAll('SELECT id, project_id, status FROM documents'),
+      this.queryAll('SELECT id, project_id, is_completed FROM guidelines'),
     ]);
     const projects = projRows.map((r) => this.mapProjectRow(r));
     const allTasks = taskRows.map((r) => this.mapTaskRow(r));
@@ -663,13 +675,14 @@ export class PostgresProjectDatabase {
           )
         : existing.customCategories ?? [];
 
-    await this.exec(
+    const updated = await this.queryAll(
       `UPDATE projects SET
          name = $1, code = $2, category = $3, phase = $4, status = $5,
          description = $6, client_name = $7, target_go_live = $8, tech_stack = $9,
          custom_phases_json = $10, custom_categories_json = $11, custom_fields_json = $12, automation_rules_json = $13,
          webhook_url = $14, webhook_platform = $15, team_members_json = $16, updated_at = $17
-       WHERE id = $18`,
+       WHERE id = $18
+       RETURNING *`,
       [
         input.name ?? existing.name,
         input.code ?? existing.code,
@@ -691,8 +704,6 @@ export class PostgresProjectDatabase {
         input.id,
       ]
     );
-
-    const updated = await this.queryAll('SELECT * FROM projects WHERE id = $1', [input.id]);
     return updated.length > 0 ? this.mapProjectRow(updated[0]) : null;
   }
 
@@ -741,11 +752,6 @@ export class PostgresProjectDatabase {
   async createTask(input: CreateTaskInput): Promise<Task> {
     const id = makeId('tsk');
     const now = nowIso();
-    const sortRows = await this.queryAll<{ max_order: number | null }>(
-      'SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM tasks WHERE project_id = $1',
-      [input.projectId]
-    );
-    const nextOrder = input.sortOrder ?? Number(sortRows[0]?.max_order ?? -1) + 1;
     const owner = (input.owner ?? input.assignee ?? '').trim();
     const assignee = (input.assignee ?? input.owner ?? '').trim();
     const initActivity: TaskActivity[] = [
@@ -758,102 +764,114 @@ export class PostgresProjectDatabase {
       },
     ];
 
-    await this.exec(
-      `INSERT INTO tasks (
-         id, project_id, title, description, phase, status, priority, owner, assignee,
-         start_date, due_date, subtasks_json, tags_json, is_milestone, depends_on_json,
-         sort_order, comments_json, activities_json, custom_fields_json,
-         approval_status, approval_by, approval_at, approval_note, attachments_json,
-         estimated_hours, logged_minutes, timer_started_at, created_at, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'[]',$17,$18,$19,'','',$20,$21,$22,0,'',$23,$23)`,
-      [
-        id,
-        input.projectId,
-        input.title.trim(),
-        (input.description ?? '').trim(),
-        input.phase ?? '',
-        input.status ?? 'todo',
-        input.priority ?? 'medium',
-        owner,
-        assignee,
-        (input.startDate ?? '').trim(),
-        (input.dueDate ?? '').trim(),
-        JSON.stringify(input.subtasks ?? []),
-        JSON.stringify(input.tags ?? []),
-        input.isMilestone ? 1 : 0,
-        JSON.stringify(input.dependsOn ?? []),
-        nextOrder,
-        JSON.stringify(initActivity),
-        JSON.stringify(input.customFields ?? {}),
-        input.approvalStatus ?? 'none',
-        '',
-        JSON.stringify(input.attachments ?? []),
-        Number(input.estimatedHours ?? 0),
-        now,
-      ]
-    );
-    await this.touchProject(input.projectId);
-    const createdRows = await this.queryAll('SELECT * FROM tasks WHERE id = $1', [id]);
+    const [createdRows] = await Promise.all([
+      this.queryAll(
+        `INSERT INTO tasks (
+           id, project_id, title, description, phase, status, priority, owner, assignee,
+           start_date, due_date, subtasks_json, tags_json, is_milestone, depends_on_json,
+           sort_order, comments_json, activities_json, custom_fields_json,
+           approval_status, approval_by, approval_at, approval_note, attachments_json,
+           estimated_hours, logged_minutes, timer_started_at, created_at, updated_at
+         ) VALUES (
+           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
+           COALESCE($16::integer, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM tasks WHERE project_id = $2)),
+           '[]',$17,$18,$19,'','',$20,$21,$22,0,'',$23,$23
+         )
+         RETURNING *`,
+        [
+          id,
+          input.projectId,
+          input.title.trim(),
+          (input.description ?? '').trim(),
+          input.phase ?? '',
+          input.status ?? 'todo',
+          input.priority ?? 'medium',
+          owner,
+          assignee,
+          (input.startDate ?? '').trim(),
+          (input.dueDate ?? '').trim(),
+          JSON.stringify(input.subtasks ?? []),
+          JSON.stringify(input.tags ?? []),
+          input.isMilestone ? 1 : 0,
+          JSON.stringify(input.dependsOn ?? []),
+          input.sortOrder !== undefined ? Number(input.sortOrder) : null,
+          JSON.stringify(initActivity),
+          JSON.stringify(input.customFields ?? {}),
+          input.approvalStatus ?? 'none',
+          '',
+          JSON.stringify(input.attachments ?? []),
+          Number(input.estimatedHours ?? 0),
+          now,
+        ]
+      ),
+      this.touchProject(input.projectId),
+    ]);
     return this.mapTaskRow(createdRows[0]);
   }
 
   async updateTask(input: UpdateTaskInput): Promise<Task | null> {
-    const rows = await this.queryAll('SELECT * FROM tasks WHERE id = $1', [input.id]);
+    // Single JOIN round-trip instead of 2 sequential SELECTs
+    const rows = await this.queryAll<Record<string, unknown> & { _proj_rules?: string }>(
+      `SELECT t.*, p.automation_rules_json AS _proj_rules
+       FROM tasks t
+       LEFT JOIN projects p ON p.id = t.project_id
+       WHERE t.id = $1`,
+      [input.id]
+    );
     if (rows.length === 0) return null;
     const existing = this.mapTaskRow(rows[0]);
-    const projRows = await this.queryAll('SELECT * FROM projects WHERE id = $1', [
-      existing.projectId,
-    ]);
-    const rules =
-      projRows.length > 0
-        ? this.mapProjectRow(projRows[0]).automationRules ?? []
-        : DEFAULT_AUTOMATION_RULES;
+    const rawRules = String(rows[0]._proj_rules ?? '');
+    const rules = rawRules.trim()
+      ? safeJson<AutomationRule[]>(rawRules, DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })))
+      : DEFAULT_AUTOMATION_RULES;
 
     const { next: merged } = applyTaskUpdateWithRules(existing, input, rules);
     const now = nowIso();
 
-    await this.exec(
-      `UPDATE tasks SET
-         title = $1, description = $2, phase = $3, status = $4, priority = $5,
-         owner = $6, assignee = $7, start_date = $8, due_date = $9,
-         subtasks_json = $10, tags_json = $11, is_milestone = $12, depends_on_json = $13,
-         sort_order = $14, comments_json = $15, activities_json = $16, custom_fields_json = $17,
-         approval_status = $18, approval_by = $19, approval_at = $20, approval_note = $21,
-         attachments_json = $22, estimated_hours = $23, logged_minutes = $24, timer_started_at = $25,
-         updated_at = $26
-       WHERE id = $27`,
-      [
-        merged.title,
-        merged.description,
-        merged.phase,
-        merged.status,
-        merged.priority,
-        merged.owner,
-        merged.assignee,
-        merged.startDate,
-        merged.dueDate,
-        JSON.stringify(merged.subtasks ?? []),
-        JSON.stringify(merged.tags ?? []),
-        merged.isMilestone ? 1 : 0,
-        JSON.stringify(merged.dependsOn ?? []),
-        merged.sortOrder ?? 0,
-        JSON.stringify(merged.comments ?? []),
-        JSON.stringify(merged.activities ?? []),
-        JSON.stringify(merged.customFields ?? {}),
-        merged.approvalStatus ?? 'none',
-        merged.approvalBy ?? '',
-        merged.approvalAt ?? '',
-        merged.approvalNote ?? '',
-        JSON.stringify(merged.attachments ?? []),
-        Number(merged.estimatedHours ?? 0),
-        Number(merged.loggedMinutes ?? 0),
-        merged.timerStartedAt ?? '',
-        now,
-        input.id,
-      ]
-    );
-    await this.touchProject(existing.projectId);
-    const updatedRows = await this.queryAll('SELECT * FROM tasks WHERE id = $1', [input.id]);
+    const [updatedRows] = await Promise.all([
+      this.queryAll(
+        `UPDATE tasks SET
+           title = $1, description = $2, phase = $3, status = $4, priority = $5,
+           owner = $6, assignee = $7, start_date = $8, due_date = $9,
+           subtasks_json = $10, tags_json = $11, is_milestone = $12, depends_on_json = $13,
+           sort_order = $14, comments_json = $15, activities_json = $16, custom_fields_json = $17,
+           approval_status = $18, approval_by = $19, approval_at = $20, approval_note = $21,
+           attachments_json = $22, estimated_hours = $23, logged_minutes = $24, timer_started_at = $25,
+           updated_at = $26
+         WHERE id = $27
+         RETURNING *`,
+        [
+          merged.title,
+          merged.description,
+          merged.phase,
+          merged.status,
+          merged.priority,
+          merged.owner,
+          merged.assignee,
+          merged.startDate,
+          merged.dueDate,
+          JSON.stringify(merged.subtasks ?? []),
+          JSON.stringify(merged.tags ?? []),
+          merged.isMilestone ? 1 : 0,
+          JSON.stringify(merged.dependsOn ?? []),
+          merged.sortOrder ?? 0,
+          JSON.stringify(merged.comments ?? []),
+          JSON.stringify(merged.activities ?? []),
+          JSON.stringify(merged.customFields ?? {}),
+          merged.approvalStatus ?? 'none',
+          merged.approvalBy ?? '',
+          merged.approvalAt ?? '',
+          merged.approvalNote ?? '',
+          JSON.stringify(merged.attachments ?? []),
+          Number(merged.estimatedHours ?? 0),
+          Number(merged.loggedMinutes ?? 0),
+          merged.timerStartedAt ?? '',
+          now,
+          input.id,
+        ]
+      ),
+      this.touchProject(existing.projectId),
+    ]);
     return updatedRows.length > 0 ? this.mapTaskRow(updatedRows[0]) : null;
   }
 
@@ -888,12 +906,13 @@ export class PostgresProjectDatabase {
 
   async deleteTask(taskId: string): Promise<boolean> {
     const rows = await this.queryAll<{ project_id: string }>(
-      'SELECT project_id FROM tasks WHERE id = $1',
+      'DELETE FROM tasks WHERE id = $1 RETURNING project_id',
       [taskId]
     );
-    await this.exec('DELETE FROM tasks WHERE id = $1', [taskId]);
-    if (rows.length > 0) await this.touchProject(rows[0].project_id);
-    return true;
+    if (rows.length > 0) {
+      await this.touchProject(rows[0].project_id);
+    }
+    return rows.length > 0;
   }
 
   async listDocuments(projectId: string): Promise<DocumentItem[]> {
@@ -907,22 +926,24 @@ export class PostgresProjectDatabase {
   async createDocument(input: CreateDocInput): Promise<DocumentItem> {
     const id = makeId('doc');
     const now = nowIso();
-    await this.exec(
-      `INSERT INTO documents (id, project_id, title, category, status, content, tags_json, version, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,1,$8,$8)`,
-      [
-        id,
-        input.projectId,
-        input.title.trim(),
-        input.category,
-        input.status ?? 'draft',
-        input.content,
-        JSON.stringify(input.tags ?? []),
-        now,
-      ]
-    );
-    await this.touchProject(input.projectId);
-    const rows = await this.queryAll('SELECT * FROM documents WHERE id = $1', [id]);
+    const [rows] = await Promise.all([
+      this.queryAll(
+        `INSERT INTO documents (id, project_id, title, category, status, content, tags_json, version, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,1,$8,$8)
+         RETURNING *`,
+        [
+          id,
+          input.projectId,
+          input.title.trim(),
+          input.category,
+          input.status ?? 'draft',
+          input.content,
+          JSON.stringify(input.tags ?? []),
+          now,
+        ]
+      ),
+      this.touchProject(input.projectId),
+    ]);
     return this.mapDocRow(rows[0]);
   }
 
@@ -935,34 +956,35 @@ export class PostgresProjectDatabase {
       input.content !== undefined && input.content !== existing.content
         ? existing.version + 1
         : existing.version;
-    await this.exec(
-      `UPDATE documents SET title = $1, category = $2, status = $3,
-        content = $4, tags_json = $5, version = $6, updated_at = $7
-       WHERE id = $8`,
-      [
-        input.title ?? existing.title,
-        input.category ?? existing.category,
-        input.status ?? existing.status,
-        input.content ?? existing.content,
-        JSON.stringify(input.tags ?? existing.tags),
-        nextVersion,
-        now,
-        input.id,
-      ]
-    );
-    await this.touchProject(existing.projectId);
-    const updatedRows = await this.queryAll('SELECT * FROM documents WHERE id = $1', [input.id]);
-    return this.mapDocRow(updatedRows[0]);
+    const [updatedRows] = await Promise.all([
+      this.queryAll(
+        `UPDATE documents SET title = $1, category = $2, status = $3,
+          content = $4, tags_json = $5, version = $6, updated_at = $7
+         WHERE id = $8
+         RETURNING *`,
+        [
+          input.title ?? existing.title,
+          input.category ?? existing.category,
+          input.status ?? existing.status,
+          input.content ?? existing.content,
+          JSON.stringify(input.tags ?? existing.tags),
+          nextVersion,
+          now,
+          input.id,
+        ]
+      ),
+      this.touchProject(existing.projectId),
+    ]);
+    return updatedRows.length > 0 ? this.mapDocRow(updatedRows[0]) : null;
   }
 
   async deleteDocument(docId: string): Promise<boolean> {
     const rows = await this.queryAll<{ project_id: string }>(
-      'SELECT project_id FROM documents WHERE id = $1',
+      'DELETE FROM documents WHERE id = $1 RETURNING project_id',
       [docId]
     );
-    await this.exec('DELETE FROM documents WHERE id = $1', [docId]);
     if (rows.length > 0) await this.touchProject(rows[0].project_id);
-    return true;
+    return rows.length > 0;
   }
 
   async listGuidelines(projectId: string): Promise<GuidelineItem[]> {
@@ -973,14 +995,11 @@ export class PostgresProjectDatabase {
   }
 
   async toggleGuideline(id: string, isCompleted: boolean): Promise<GuidelineItem | null> {
-    const rows = await this.queryAll('SELECT * FROM guidelines WHERE id = $1', [id]);
-    if (rows.length === 0) return null;
-    await this.exec('UPDATE guidelines SET is_completed = $1 WHERE id = $2', [
-      isCompleted ? 1 : 0,
-      id,
-    ]);
-    const updated = await this.queryAll('SELECT * FROM guidelines WHERE id = $1', [id]);
-    return this.mapGuidelineRow(updated[0]);
+    const updated = await this.queryAll(
+      'UPDATE guidelines SET is_completed = $1 WHERE id = $2 RETURNING *',
+      [isCompleted ? 1 : 0, id]
+    );
+    return updated.length > 0 ? this.mapGuidelineRow(updated[0]) : null;
   }
 
   async listAiMessages(projectId: string): Promise<AiMessage[]> {
