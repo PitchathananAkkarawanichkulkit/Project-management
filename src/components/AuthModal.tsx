@@ -94,9 +94,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setUsername('');
         setDisplayName('');
         setPassword('');
+        const wasFirstAdmin = !authStatus.hasUsers;
         const status = await window.voxpilot.auth.getStatus();
         onAuthChanged(status);
-        await loadUsers();
+        if (wasFirstAdmin) {
+          onClose();
+        } else {
+          await loadUsers();
+        }
       }
     } finally {
       setSubmitting(false);

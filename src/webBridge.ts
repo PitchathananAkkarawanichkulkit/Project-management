@@ -38,11 +38,8 @@ function isReadOnlySession(): boolean {
   }
 }
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...((init?.headers as Record<string, string>) ?? {}),
-  };
+function buildAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
   if (isReadOnlySession()) {
     headers['X-PM-ReadOnly'] = '1';
   }
@@ -50,6 +47,14 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
+  return headers;
+}
+
+async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers = buildAuthHeaders({
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string>) ?? {}),
+  });
   const res = await fetch(url, {
     ...init,
     headers,
@@ -155,9 +160,17 @@ function createRemoteApiBridge(): VoxPilotBridge {
     projects: {
       list: () => apiJson('/api/projects'),
       getBundle: async (projectId) => {
-        const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/bundle`);
+        const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/bundle`, {
+          headers: buildAuthHeaders(),
+        });
         if (res.status === 404) return null;
-        if (!res.ok) throw new Error(`Failed to load project (${res.status})`);
+        if (!res.ok) {
+          const err = new Error(`Failed to load project (${res.status})`) as Error & {
+            status?: number;
+          };
+          err.status = res.status;
+          throw err;
+        }
         return res.json();
       },
       create: (input) =>
@@ -191,7 +204,9 @@ function createRemoteApiBridge(): VoxPilotBridge {
         return { saved: true, filePath: `${sanitizeFileName(fileName)}.pdf` };
       },
       exportExcel: async (projectId) => {
-        const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/export-xlsx`);
+        const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/export-xlsx`, {
+          headers: buildAuthHeaders(),
+        });
         if (!res.ok) throw new Error(`Excel export failed (${res.status})`);
         const blob = await res.blob();
         const disp = res.headers.get('Content-Disposition') || '';
@@ -350,10 +365,9 @@ function createRemoteApiBridge(): VoxPilotBridge {
           window.open(externalUrl, '_blank', 'noopener,noreferrer');
           return { saved: true, filePath: externalUrl };
         }
-        const headers: Record<string, string> = {};
-        const token = getStoredAuthToken();
-        if (token) headers.Authorization = `Bearer ${token}`;
-        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}/download`, { headers });
+        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}/download`, {
+          headers: buildAuthHeaders(),
+        });
         if (!res.ok) throw new Error(`Download failed (${res.status})`);
         const blob = await res.blob();
         triggerDownload(blob, fileName || 'document');
@@ -364,11 +378,8 @@ function createRemoteApiBridge(): VoxPilotBridge {
           window.open(externalUrl, '_blank', 'noopener,noreferrer');
           return;
         }
-        const headers: Record<string, string> = {};
-        const token = getStoredAuthToken();
-        if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetch(`/api/files/${encodeURIComponent(fileId)}/download?inline=1`, {
-          headers,
+          headers: buildAuthHeaders(),
         });
         if (!res.ok) throw new Error(`Preview failed (${res.status})`);
         const blob = await res.blob();
@@ -420,10 +431,7 @@ function createRemoteApiBridge(): VoxPilotBridge {
     db: {
       getInfo: () => apiJson('/api/db/info'),
       backup: async () => {
-        const headers: Record<string, string> = {};
-        const token = getStoredAuthToken();
-        if (token) headers.Authorization = `Bearer ${token}`;
-        const res = await fetch('/api/db/backup', { headers });
+        const res = await fetch('/api/db/backup', { headers: buildAuthHeaders() });
         if (!res.ok) throw new Error(`Backup failed (${res.status})`);
         const blob = await res.blob();
         const disp = res.headers.get('Content-Disposition') || '';
@@ -440,10 +448,7 @@ function createRemoteApiBridge(): VoxPilotBridge {
         const buf = await file.arrayBuffer();
         const res = await fetch('/api/db/restore', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            ...(isReadOnlySession() ? { 'X-PM-ReadOnly': '1' } : {}),
-          },
+          headers: buildAuthHeaders({ 'Content-Type': 'application/octet-stream' }),
           body: buf,
         });
         if (!res.ok) {
