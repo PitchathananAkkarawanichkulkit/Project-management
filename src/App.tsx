@@ -27,6 +27,7 @@ import {
   LayoutGrid,
   ListTodo,
   Menu,
+  MoreHorizontal,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
@@ -1141,34 +1142,34 @@ export function App() {
           </div>
         )}
 
-        {/* === FORMAL WHITE TOP HEADER BAR === */}
-        <header className="relative z-30 flex h-[58px] md:h-[60px] shrink-0 items-center justify-between gap-2 md:gap-3 border-b border-slate-200 bg-white px-3 md:px-6">
-          {/* Left: Mobile Menu Button + Project Selector + Countdown & Health */}
-          <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
+        {/* === EXECUTIVE WHITE TOP HEADER BAR === */}
+        <header className="relative z-30 flex h-[60px] shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 backdrop-blur-md px-3.5 md:px-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          {/* Left: Mobile Menu + Unified Project Switcher + Inline Status Metrics */}
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setShowMobileDrawer(true)}
               aria-label="Open menu"
               style={{ backgroundColor: 'var(--theme-sidebar)' }}
-              className="flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white"
+              className="flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white shadow-2xs"
             >
               <Menu className="h-4 w-4" />
             </button>
             {bundle ? (
               <>
-                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1">
+                <div className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200/90 bg-slate-50/70 pl-1.5 pr-1 hover:border-slate-300/90 hover:bg-white transition min-w-0">
                   <span
                     style={{ backgroundColor: 'var(--theme-sidebar)' }}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold tracking-tight text-white shadow-2xs"
                   >
                     {bundle.project.code.slice(0, 2)}
                   </span>
-                  <div className="relative min-w-0 max-w-[185px]">
+                  <div className="relative min-w-0 max-w-[155px] sm:max-w-[200px] xl:max-w-[235px]">
                     <select
                       value={bundle.project.id}
                       onChange={(e) => void handleSelectProject(e.target.value)}
                       title={bundle.project.name}
-                      className="w-full appearance-none bg-transparent pr-5 text-xs font-semibold text-slate-900 focus:outline-none cursor-pointer truncate"
+                      className="w-full appearance-none bg-transparent pl-1 pr-5 text-[12.5px] font-semibold text-slate-900 focus:outline-none cursor-pointer truncate"
                     >
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -1176,37 +1177,38 @@ export function App() {
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown className="pointer-events-none absolute right-0.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   </div>
+                  <span className="h-4 w-px bg-slate-200/90 shrink-0" />
                   <button
                     type="button"
                     onClick={() => setShowCreateModal(true)}
                     title={tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
-                    className="theme-btn-primary flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 transition"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                {/* Project Countdown & Health Pill */}
-                <div className="hidden 2xl:flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 tabular-nums">
-                  <span className="inline-flex items-center gap-1">
-                    <CalendarClock
-                      className={`h-3.5 w-3.5 ${
-                        daysToTarget !== null && daysToTarget < 0
-                          ? 'text-rose-600'
-                          : daysToTarget !== null && daysToTarget <= 7
-                          ? 'text-amber-600'
-                          : 'text-slate-500'
-                      }`}
-                    />
+                {/* Inline Project Countdown & Health Chips (Single-line, zero wrap) */}
+                <div className="hidden 2xl:flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <span
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11.5px] font-medium tabular-nums whitespace-nowrap ${
+                      daysToTarget !== null && daysToTarget < 0
+                        ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/70'
+                        : daysToTarget !== null && daysToTarget <= 7
+                        ? 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/70'
+                        : 'bg-slate-100/80 text-slate-600'
+                    }`}
+                  >
+                    <CalendarClock className="h-3.5 w-3.5 shrink-0 opacity-80" />
                     {daysToTarget !== null ? (
                       daysToTarget >= 0 ? (
                         <span>
                           {tr(lang, `เหลือ ${daysToTarget} วัน`, `${daysToTarget}d left`)}
                         </span>
                       ) : (
-                        <span className="font-semibold text-rose-600">
+                        <span className="font-semibold">
                           {tr(
                             lang,
                             `เลยเป้า ${Math.abs(daysToTarget)} วัน`,
@@ -1216,23 +1218,24 @@ export function App() {
                       )
                     ) : (
                       <span className="text-slate-400">
-                        {tr(lang, 'ยังไม่ตั้งวันเป้าหมาย', 'No target date')}
+                        {tr(lang, 'ยังไม่ตั้งเป้า', 'No target')}
                       </span>
                     )}
                   </span>
-                  <span className="text-slate-200">|</span>
-                  <span className="inline-flex items-center gap-1">
-                    <HeartPulse
-                      className={`h-3.5 w-3.5 ${
-                        bundle.project.stats.healthScore >= 80
-                          ? 'text-emerald-600'
-                          : bundle.project.stats.healthScore >= 60
-                          ? 'text-amber-600'
-                          : 'text-rose-600'
-                      }`}
-                    />
-                    <strong className="text-slate-900">{bundle.project.stats.healthScore}</strong>
-                    /100
+
+                  <span
+                    title={tr(lang, 'คะแนนสุขภาพโปรเจ็ค (Project Health Score)', 'Project Health Score')}
+                    className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11.5px] font-medium tabular-nums whitespace-nowrap ${
+                      bundle.project.stats.healthScore >= 80
+                        ? 'bg-emerald-50/90 text-emerald-700 ring-1 ring-inset ring-emerald-200/70'
+                        : bundle.project.stats.healthScore >= 60
+                        ? 'bg-amber-50/90 text-amber-700 ring-1 ring-inset ring-amber-200/70'
+                        : 'bg-rose-50/90 text-rose-700 ring-1 ring-inset ring-rose-200/70'
+                    }`}
+                  >
+                    <HeartPulse className="h-3.5 w-3.5 shrink-0" />
+                    <strong className="font-semibold">{bundle.project.stats.healthScore}</strong>
+                    <span className="opacity-65">/100</span>
                   </span>
                 </div>
               </>
@@ -1240,17 +1243,17 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowCreateModal(true)}
-                className="theme-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-2xs"
+                className="theme-btn-primary inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold shadow-2xs whitespace-nowrap shrink-0"
               >
-                <FolderPlus className="h-3.5 w-3.5" />
+                <FolderPlus className="h-3.5 w-3.5 shrink-0" />
                 {tr(lang, 'สร้างโปรเจ็คใหม่', 'New Project')}
               </button>
             )}
           </div>
 
-          {/* Center: Compact Search + PM Focus Segmented Control */}
-          <div className="hidden lg:flex items-center gap-2">
-            <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1.5 w-52 focus-within:border-slate-400 focus-within:bg-white transition">
+          {/* Center: Sleek Command Search + Compact Single-Line Focus Segmented Control */}
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <div className="flex h-9 items-center rounded-lg border border-slate-200/90 bg-slate-50/70 px-2.5 w-44 xl:w-56 focus-within:border-slate-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-slate-900/5 transition">
               <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
               <input
                 ref={searchInputRef}
@@ -1261,41 +1264,70 @@ export function App() {
                     setActiveTab('tasks');
                   }
                 }}
-                placeholder={tr(lang, 'ค้นหางาน, Owner... (กด /)', 'Search tasks... (press /)')}
-                className="w-full bg-transparent pl-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                placeholder={tr(lang, 'ค้นหางาน, Owner...', 'Search tasks...')}
+                className="w-full min-w-0 bg-transparent pl-2 pr-1 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
               />
+              {globalSearch ? (
+                <button
+                  type="button"
+                  onClick={() => setGlobalSearch('')}
+                  className="rounded p-0.5 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              ) : (
+                <kbd className="hidden xl:inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded border border-slate-200 bg-white px-1 font-mono text-[10px] font-medium text-slate-400">
+                  /
+                </kbd>
+              )}
             </div>
 
-            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5">
+            <div className="inline-flex h-9 items-center rounded-lg bg-slate-100/90 p-0.5 ring-1 ring-inset ring-slate-200/80 shrink-0 whitespace-nowrap">
               {(
                 [
-                  { id: 'all', label: tr(lang, 'ทั้งหมด', 'All'), count: undefined },
-                  { id: 'due_soon', label: tr(lang, '7 วัน', '7d'), count: dueSoonCount },
-                  { id: 'attention', label: tr(lang, 'เลยกำหนด/Hold', 'Hold'), count: attentionCount },
-                ] as Array<{ id: DashboardFocus; label: string; count?: number }>
+                  {
+                    id: 'all',
+                    label: tr(lang, 'ทั้งหมด', 'All'),
+                    title: tr(lang, 'แสดงงานทั้งหมด', 'Show all tasks'),
+                    count: undefined,
+                  },
+                  {
+                    id: 'due_soon',
+                    label: tr(lang, '7 วัน', '7d'),
+                    title: tr(lang, 'งานใกล้ครบกำหนดใน 7 วัน', 'Tasks due within 7 days'),
+                    count: dueSoonCount,
+                  },
+                  {
+                    id: 'attention',
+                    label: tr(lang, 'ค้าง/Hold', 'Hold'),
+                    title: tr(lang, 'งานเลยกำหนดหรือสถานะ Hold', 'Overdue or on-hold tasks'),
+                    count: attentionCount,
+                  },
+                ] as Array<{ id: DashboardFocus; label: string; title: string; count?: number }>
               ).map((item) => {
                 const active = activeTab === 'overview' && dashboardFocus === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    title={item.title}
                     onClick={() => {
                       setDashboardFocus(item.id);
                       if (activeTab !== 'overview') setActiveTab('overview');
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11.5px] whitespace-nowrap transition ${
                       active
-                        ? 'bg-white text-slate-900 font-semibold shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-slate-900 font-semibold shadow-2xs ring-1 ring-slate-900/5'
+                        : 'text-slate-600 font-medium hover:text-slate-900'
                     }`}
                   >
                     <span>{item.label}</span>
                     {item.count !== undefined && item.count > 0 && (
                       <span
-                        className={`rounded px-1 text-[10px] font-semibold tabular-nums ${
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums ${
                           item.id === 'attention'
-                            ? 'bg-rose-50 text-rose-700'
-                            : 'bg-amber-50 text-amber-700'
+                            ? 'bg-rose-100/90 text-rose-700'
+                            : 'bg-amber-100/90 text-amber-700'
                         }`}
                       >
                         {item.count}
@@ -1307,71 +1339,111 @@ export function App() {
             </div>
           </div>
 
-          {/* Right: Team Auth/DB + Install PWA + Share + Theme Customizer + TH/EN + Bell + Avatar */}
-          <div className="flex items-center gap-1.5">
+          {/* Right: Cleanly Grouped Cloud Status + Primary Share CTA + Borderless Utility Icons */}
+          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
             {authStatus.dbEngine === 'postgres' && (
               <button
                 type="button"
                 onClick={() => setShowAuthModal(true)}
                 title={tr(
                   lang,
-                  'Supabase PostgreSQL (Cloud 24/7) เชื่อมต่อแล้ว · คลิกเพื่อจัดการบัญชีทีม & สิทธิ์',
-                  'Supabase PostgreSQL (Cloud 24/7) connected · Click to manage team accounts & roles'
+                  'Supabase Cloud (24/7) เชื่อมต่อแล้ว · คลิกเพื่อจัดการบัญชีทีม & สิทธิ์',
+                  'Supabase Cloud (24/7) connected · Click to manage team accounts & roles'
                 )}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100 transition"
+                className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-200/70 bg-emerald-50/50 px-2.5 text-[11.5px] font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 whitespace-nowrap shrink-0 transition"
               >
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <Shield className="h-3.5 w-3.5 text-slate-500" />
-                <span>
-                  {authStatus.user
-                    ? `${authStatus.user.displayName} (${authStatus.user.role})`
-                    : 'Supabase DB'}
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                </span>
+                <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-700/80" />
+                <span className="hidden xl:inline max-w-[110px] truncate">
+                  {authStatus.user ? authStatus.user.displayName : 'Supabase'}
                 </span>
               </button>
             )}
+
             {installPrompt && (
               <button
                 type="button"
                 onClick={() => void handleInstallPwa()}
                 title={tr(lang, 'ติดตั้งเป็นแอปบนเครื่อง / มือถือ (PWA)', 'Install as App (PWA)')}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                className="hidden sm:inline-flex h-9 w-9 xl:w-auto xl:px-2.5 items-center justify-center gap-1.5 rounded-lg border border-slate-200/90 bg-white text-[11.5px] font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 whitespace-nowrap shrink-0 transition"
               >
-                <Smartphone className="h-3.5 w-3.5 text-slate-500" />
-                <span>{tr(lang, 'ติดตั้งแอป', 'Install')}</span>
+                <Smartphone className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                <span className="hidden xl:inline">{tr(lang, 'ติดตั้งแอป', 'Install')}</span>
               </button>
             )}
-            {/* Share with Team Button */}
+
+            {/* Primary CTA: Share with Team */}
             {bundle && (
               <button
                 type="button"
                 onClick={() => setShowShareModal(true)}
                 title={tr(lang, 'แชร์โปรเจ็คกับทีม & ซิงก์เรียลไทม์', 'Share with Team')}
-                className="theme-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-2xs"
+                className="theme-btn-primary inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold shadow-2xs whitespace-nowrap shrink-0"
               >
-                <Share2 className="h-3.5 w-3.5" />
+                <Share2 className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">{tr(lang, 'แชร์ทีม', 'Share')}</span>
                 {onlineCount > 1 && (
-                  <span className="rounded bg-white/20 px-1.5 text-[10px] font-semibold tabular-nums">
+                  <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums">
                     {onlineCount}
                   </span>
                 )}
               </button>
             )}
 
-            {/* LIVE THEME COLOR CUSTOMIZER POPOVER */}
-            <div className="relative">
+            <span className="hidden sm:block h-5 w-px bg-slate-200/80 mx-0.5 shrink-0" />
+
+            {/* TH / EN Compact Segmented Switch */}
+            <div
+              title={tr(lang, 'เปลี่ยนภาษา (ไทย / English)', 'Switch Language (TH / EN)')}
+              className="hidden sm:inline-flex h-9 items-center rounded-lg bg-slate-100/90 p-0.5 ring-1 ring-inset ring-slate-200/80 text-[11px] font-semibold shrink-0 whitespace-nowrap"
+            >
               <button
                 type="button"
-                onClick={() => {
-                  setShowThemePopover((v) => !v);
-                  setShowAlertsPopover(false);
-                  setShowProfileMenu(false);
-                }}
-                title={tr(lang, 'ปรับสีธีม (Theme Customizer)', 'Customize Theme Colors')}
-                className="panze-icon-btn h-9 w-9"
+                onClick={() => void handleSaveSettings({ language: 'th' })}
+                className={`h-8 rounded-md px-2 transition ${
+                  lang === 'th'
+                    ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-900/5'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
               >
-                <Palette className="h-4 w-4" />
+                TH
               </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveSettings({ language: 'en' })}
+                className={`h-8 rounded-md px-2 transition ${
+                  lang === 'en'
+                    ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-900/5'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+
+            {/* Utility Icon Cluster (Clean ghost-hover style — zero box clutter) */}
+            <div className="flex items-center gap-0.5 shrink-0">
+              {/* LIVE THEME COLOR CUSTOMIZER POPOVER */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowThemePopover((v) => !v);
+                    setShowAlertsPopover(false);
+                    setShowProfileMenu(false);
+                  }}
+                  title={tr(lang, 'ปรับสีธีม (Theme Customizer)', 'Customize Theme Colors')}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${
+                    showThemePopover
+                      ? 'bg-slate-100 text-slate-900'
+                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Palette className="h-[17px] w-[17px]" />
+                </button>
 
               {showThemePopover && (
                 <div className="absolute right-0 top-10 z-50 w-80 rounded-xl border border-slate-200 bg-white p-4 shadow-xl text-xs space-y-3.5">
@@ -1476,32 +1548,6 @@ export function App() {
               )}
             </div>
 
-            {/* TH / EN Segmented Control */}
-            <div
-              title={tr(lang, 'เปลี่ยนภาษา (ไทย / English)', 'Switch Language (TH / EN)')}
-              className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[11px] font-semibold"
-            >
-              <Globe className="ml-1.5 mr-1 h-3.5 w-3.5 text-slate-400" />
-              <button
-                type="button"
-                onClick={() => void handleSaveSettings({ language: 'th' })}
-                className={`rounded-md px-2 py-0.5 transition ${
-                  lang === 'th' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                TH
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSaveSettings({ language: 'en' })}
-                className={`rounded-md px-2 py-0.5 transition ${
-                  lang === 'en' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                EN
-              </button>
-            </div>
-
             {/* Alerts Bell Icon */}
             <div className="relative">
               <button
@@ -1512,12 +1558,16 @@ export function App() {
                   setShowThemePopover(false);
                 }}
                 title={tr(lang, 'การแจ้งเตือนเดดไลน์และงานติดขัด', 'Alerts & Deadlines')}
-                className="panze-icon-btn relative h-9 w-9"
+                className={`relative flex h-9 w-9 items-center justify-center rounded-lg transition ${
+                  showAlertsPopover
+                    ? 'bg-slate-100 text-slate-900'
+                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                }`}
               >
-                <Bell className="h-4 w-4" />
+                <Bell className="h-[17px] w-[17px]" />
                 {alerts.length > 0 && (
                   <span
-                    className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-white ${
+                    className={`absolute right-2 top-2 h-2 w-2 rounded-full ring-2 ring-white ${
                       criticalAlertCount > 0 ? 'bg-rose-600' : 'bg-amber-500'
                     }`}
                   />
@@ -1574,8 +1624,9 @@ export function App() {
                 </div>
               )}
             </div>
+            </div>
 
-            {/* Project Avatar & Dropdown Menu */}
+            {/* Project Options Dropdown Menu */}
             {bundle && (
               <div className="relative">
                 <button
@@ -1585,11 +1636,18 @@ export function App() {
                     setShowAlertsPopover(false);
                     setShowThemePopover(false);
                   }}
-                  style={{ backgroundColor: 'var(--theme-sidebar)' }}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-2xs hover:brightness-110 transition"
-                  title={bundle.project.name}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
+                    showProfileMenu
+                      ? 'border-slate-300 bg-slate-100 text-slate-900'
+                      : 'border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                  title={tr(
+                    lang,
+                    `เมนูจัดการโปรเจ็ค · ${bundle.project.name}`,
+                    `Project Actions · ${bundle.project.name}`
+                  )}
                 >
-                  {bundle.project.code.slice(0, 3)}
+                  <MoreHorizontal className="h-4 w-4" />
                 </button>
 
                 {showProfileMenu && (
