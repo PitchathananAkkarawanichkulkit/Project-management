@@ -127,6 +127,8 @@ interface TaskTableViewProps {
   phases: PhaseDefinition[];
   customCategories?: string[];
   onAddCustomCategory?: (name: string) => void | Promise<void>;
+  onDeleteCustomCategory?: (name: string) => void | Promise<void>;
+  onOpenManageCategories?: () => void;
   customFields?: CustomFieldDefinition[];
   tasks: Task[];
   highlightedTaskId?: string | null;
@@ -170,6 +172,8 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   phases,
   customCategories: externalCategories,
   onAddCustomCategory,
+  onDeleteCustomCategory,
+  onOpenManageCategories,
   customFields = [],
   tasks,
   highlightedTaskId,
@@ -1268,14 +1272,26 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setShowNewCategoryInput(true)}
-                className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-500 hover:text-slate-900 transition"
-              >
-                <FolderPlus className="h-3 w-3" />
-                {tr(lang, 'สร้างหมวดหมู่ใหม่', 'New Category')}
-              </button>
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowNewCategoryInput(true)}
+                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-500 hover:text-slate-900 transition"
+                >
+                  <FolderPlus className="h-3 w-3" />
+                  {tr(lang, 'เพิ่มหมวดหมู่', 'New Category')}
+                </button>
+                {onOpenManageCategories && (
+                  <button
+                    type="button"
+                    onClick={onOpenManageCategories}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-slate-400 hover:text-slate-900 transition"
+                  >
+                    <Tag className="h-3 w-3" />
+                    {tr(lang, 'จัดการ/ลบ', 'Manage')}
+                  </button>
+                )}
+              </div>
             )
           )}
 
@@ -1461,6 +1477,20 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                                   `Drop to move to "${group.shortLabel}"`
                                 )}
                               </span>
+                            )}
+                            {group.isTagGroup && onDeleteCustomCategory && (
+                              <button
+                                type="button"
+                                onClick={() => void onDeleteCustomCategory(group.label)}
+                                title={tr(
+                                  lang,
+                                  `ลบหมวดหมู่ "${group.label}"`,
+                                  `Delete category "${group.label}"`
+                                )}
+                                className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             )}
                             {group.showDefinePhasesCta && onOpenManagePhases && (
                               <button

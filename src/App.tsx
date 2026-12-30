@@ -613,6 +613,45 @@ export function App() {
     }
   };
 
+  const handleDeleteCategory = async (categoryName: string) => {
+    if (!bundle || guardReadOnly()) return;
+    const clean = categoryName.trim();
+    const lower = clean.toLowerCase();
+    try {
+      const nextCategories = (bundle.project.customCategories ?? []).filter(
+        (c) => c.trim().toLowerCase() !== lower
+      );
+      await window.voxpilot.projects.update({
+        id: bundle.project.id,
+        customCategories: nextCategories,
+      });
+      const affected = bundle.tasks.filter((t) =>
+        (t.tags ?? []).some((tag) => tag.trim().toLowerCase() === lower)
+      );
+      for (const task of affected) {
+        await window.voxpilot.tasks.update({
+          id: task.id,
+          tags: (task.tags ?? []).filter((tag) => tag.trim().toLowerCase() !== lower),
+          actor: myName || 'Team',
+        });
+      }
+      await refreshCurrent(bundle.project.id);
+      flashToast(
+        tr(
+          lang,
+          affected.length > 0
+            ? `ลบหมวดหมู่ "${clean}" และถอดออกจาก ${affected.length} งานแล้ว`
+            : `ลบหมวดหมู่ "${clean}" เรียบร้อยแล้ว`,
+          affected.length > 0
+            ? `Deleted "${clean}" and removed it from ${affected.length} task(s)`
+            : `Deleted category "${clean}"`
+        )
+      );
+    } catch (err) {
+      reportError(err, 'ลบหมวดหมู่ไม่สำเร็จ', 'Failed to delete category');
+    }
+  };
+
   const handleUpdateTeamMembers = async (members: TeamMember[]) => {
     if (!bundle || guardReadOnly()) return;
     await window.voxpilot.projects.update({
@@ -2045,6 +2084,7 @@ export function App() {
                   phases={projectPhases}
                   customCategories={bundle.project.customCategories ?? []}
                   onSaveCustomCategories={handleSaveCustomCategories}
+                  onDeleteCategory={handleDeleteCategory}
                   customFields={bundle.project.customFields ?? []}
                   tasks={bundle.tasks}
                   teamMembers={bundle.project.teamMembers ?? []}

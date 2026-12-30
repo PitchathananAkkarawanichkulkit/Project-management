@@ -86,6 +86,7 @@ import {
 import { TaskAddForm } from './tasks/TaskAddForm';
 import { KanbanBoardView } from './tasks/KanbanBoardView';
 import { TaskDetailDrawer } from './tasks/TaskDetailDrawer';
+import { ManageCategoriesModal } from './tasks/ManageCategoriesModal';
 import {
   TaskCalendarView,
   TaskPriorityMatrixView,
@@ -100,6 +101,7 @@ interface TasksTabProps {
   phases: PhaseDefinition[];
   customCategories?: string[];
   onSaveCustomCategories?: (next: string[]) => Promise<void>;
+  onDeleteCategory?: (categoryName: string) => Promise<void>;
   customFields?: CustomFieldDefinition[];
   tasks: Task[];
   teamMembers?: TeamMember[];
@@ -134,6 +136,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   phases,
   customCategories = [],
   onSaveCustomCategories,
+  onDeleteCategory,
   customFields = [],
   tasks,
   teamMembers = [],
@@ -196,6 +199,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   };
   const [showNewBoardCat, setShowNewBoardCat] = useState(false);
   const [newBoardCatName, setNewBoardCatName] = useState('');
+  const [showManageCategoriesModal, setShowManageCategoriesModal] = useState(false);
 
   // Kanban quick inline add per column
   const [quickAddCol, setQuickAddCol] = useState<string | null>(null);
@@ -680,21 +684,39 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
   }, [tasks, persistedCategories]);
 
-  const suggestedCategories = useMemo(() => {
-    const defaults =
-      lang === 'en'
-        ? ['Documentation', 'Development', 'Testing / UAT', 'Coordination', 'Delivery']
-        : ['เอกสาร/TOR', 'พัฒนา/ติดตั้ง', 'ทดสอบ UAT', 'ประสานงาน', 'ส่งมอบงาน'];
-    const merged: string[] = [];
-    const seen = new Set<string>();
-    for (const item of [...categoryOptions, ...defaults]) {
-      const k = item.toLowerCase();
-      if (!seen.has(k)) {
-        seen.add(k);
-        merged.push(item);
+  const handlePersistDeleteCategory = async (rawName: string) => {
+    const clean = rawName.trim();
+    if (!clean) return;
+    const lower = clean.toLowerCase();
+    if (onDeleteCategory) {
+      await onDeleteCategory(clean);
+    } else {
+      const next = persistedCategories.filter((c) => c.toLowerCase() !== lower);
+      if (onSaveCustomCategories) {
+        await onSaveCustomCategories(next);
+      } else {
+        setLocalCustomCategories(next);
+      }
+      const affected = tasks.filter((t) =>
+        (t.tags ?? []).some((tag) => tag.trim().toLowerCase() === lower)
+      );
+      for (const t of affected) {
+        await onUpdateTask({
+          id: t.id,
+          tags: (t.tags ?? []).filter((tag) => tag.trim().toLowerCase() !== lower),
+        });
       }
     }
-    return merged.slice(0, 8);
+    if (categoryFilter.toLowerCase() === lower) {
+      setCategoryFilter('all');
+    }
+  };
+
+  const suggestedCategories = useMemo(() => {
+    if (categoryOptions.length > 0) return categoryOptions.slice(0, 10);
+    return lang === 'en'
+      ? ['Documentation', 'Development', 'Testing / UAT', 'Coordination', 'Delivery']
+      : ['เอกสาร/TOR', 'พัฒนา/ติดตั้ง', 'ทดสอบ UAT', 'ประสานงาน', 'ส่งมอบงาน'];
   }, [categoryOptions, lang]);
 
   const hasActiveFilters =
@@ -1465,6 +1487,20 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             {tr(lang, 'จัดการเฟส', 'Phases')}
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowManageCategoriesModal(true)}
+            title={tr(lang, 'เพิ่มหรือลบหมวดหมู่งาน', 'Add or remove task categories')}
+            className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-slate-600 hover:border-[var(--theme-accent)] hover:text-[var(--theme-accent)] transition"
+          >
+            <Tag className="h-3 w-3" />
+            {tr(
+              lang,
+              `จัดการหมวดหมู่${categoryOptions.length ? ` (${categoryOptions.length})` : ''}`,
+              `Categories${categoryOptions.length ? ` (${categoryOptions.length})` : ''}`
+            )}
+          </button>
+
           {onOpenManageCustomFields && (
             <button
               type="button"
@@ -1540,6 +1576,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           setDraggingTaskId={setDraggingTaskId}
           renderTaskCard={renderTaskCard}
           onAddCategory={handlePersistAddCategory}
+          onDeleteCategory={handlePersistDeleteCategory}
+          onOpenManageCategories={() => setShowManageCategoriesModal(true)}
           onUpdateTask={onUpdateTask}
           onQuickAddBoardTask={handleQuickAddBoardTask}
           quickAddCol={quickAddCol}
@@ -1554,6 +1592,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           phases={phases}
           customCategories={persistedCategories}
           onAddCustomCategory={handlePersistAddCategory}
+          onDeleteCustomCategory={handlePersistDeleteCategory}
+          onOpenManageCategories={() => setShowManageCategoriesModal(true)}
           customFields={customFields}
           tasks={filteredTasks}
           highlightedTaskId={highlightedTaskId}
@@ -1745,6 +1785,17 @@ export const TasksTab: React.FC<TasksTabProps> = ({
       )}
 
       {/* Right-Side Slide-Over Task Detail Drawer */}
+      {showManageCategoriesModal && (
+        <ManageCategoriesModal
+          lang={lang}
+          categories={categoryOptions}
+          tasks={tasks}
+          onClose={() => setShowManageCategoriesModal(false)}
+          onAddCategory={handlePersistAddCategory}
+          onDeleteCategory={handlePersistDeleteCategory}
+        />
+      )}
+
       {editingTask && (
         <TaskDetailDrawer
           lang={lang}

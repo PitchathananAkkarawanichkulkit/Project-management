@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Circle, FolderPlus, Layers, Plus, Tag, X } from 'lucide-react';
+import { Circle, FolderPlus, Layers, Plus, Tag, Trash2, X } from 'lucide-react';
 import { priorityLabel, tr } from '@shared/i18n';
 import type {
   AppLanguage,
@@ -27,6 +27,8 @@ interface KanbanBoardViewProps {
   setDraggingTaskId: React.Dispatch<React.SetStateAction<string | null>>;
   renderTaskCard: (task: Task) => React.ReactNode;
   onAddCategory: (name: string) => Promise<void>;
+  onDeleteCategory?: (name: string) => Promise<void>;
+  onOpenManageCategories?: () => void;
   onUpdateTask: (input: UpdateTaskInput) => Promise<void>;
   onQuickAddBoardTask: (
     payloadBuilder: (title: string) => Partial<CreateTaskInput>
@@ -48,6 +50,8 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
   setDraggingTaskId,
   renderTaskCard,
   onAddCategory,
+  onDeleteCategory,
+  onOpenManageCategories,
   onUpdateTask,
   onQuickAddBoardTask,
   quickAddCol,
@@ -218,14 +222,26 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setShowNewBoardCat(true)}
-                className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-500"
-              >
-                <FolderPlus className="h-3 w-3" />
-                {tr(lang, 'สร้างหมวดหมู่ใหม่', 'New Category')}
-              </button>
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowNewBoardCat(true)}
+                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-500"
+                >
+                  <FolderPlus className="h-3 w-3" />
+                  {tr(lang, 'เพิ่มหมวดหมู่', 'New Category')}
+                </button>
+                {onOpenManageCategories && (
+                  <button
+                    type="button"
+                    onClick={onOpenManageCategories}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-slate-400"
+                  >
+                    <Tag className="h-3 w-3" />
+                    {tr(lang, 'จัดการ/ลบ', 'Manage')}
+                  </button>
+                )}
+              </div>
             ))}
         </div>
         <span className="text-[11px] text-slate-400">
@@ -276,9 +292,27 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="truncate">{col.label}</span>
                 </div>
-                <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600 shadow-xs">
-                  {col.colTasks.length}
-                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600 shadow-xs">
+                    {col.colTasks.length}
+                  </span>
+                  {boardGroupBy === 'category' &&
+                    col.key !== 'cat:__uncategorized__' &&
+                    onDeleteCategory && (
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteCategory(col.label)}
+                        title={tr(
+                          lang,
+                          `ลบหมวดหมู่ "${col.label}"`,
+                          `Delete category "${col.label}"`
+                        )}
+                        className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                </div>
               </div>
               <div className="flex-1 space-y-2.5">
                 {col.colTasks.length === 0 ? (
