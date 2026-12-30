@@ -27,6 +27,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  UploadProjectFileInput,
   UserRole,
   WebhookPlatform,
 } from '../shared/types';
@@ -849,6 +850,62 @@ ${tasksMd || '-'}
             broadcastEvent({ type: 'sync', reason: 'docs:delete' });
             return sendJson(res, 200, { deleted });
           }
+        }
+
+        // Project File Vault (Store & Download Real Files)
+        const projectFilesMatch = pathname.match(/^\/api\/projects\/([^/]+)\/files$/);
+        if (projectFilesMatch) {
+          const projectId = projectFilesMatch[1];
+          if (method === 'GET') {
+            return sendJson(res, 200, await db.listProjectFiles(projectId));
+          }
+          if (method === 'POST') {
+            const body = await readJsonBody<UploadProjectFileInput>(req);
+            if (!body.fileName?.trim()) {
+              return sendJson(res, 400, { error: 'fileName is required' });
+            }
+            if (body.contentBase64 && body.contentBase64.length > 4_400_000) {
+              return sendJson(res, 413, {
+                error: 'ไฟล์มีขนาดใหญ่เกิน 3 MB — แนะนำเก็บไฟล์บน Google Drive / SharePoint แล้ววางลิงก์แทนครับ',
+              });
+            }
+            const created = await db.createProjectFile({
+              ...body,
+              projectId,
+            });
+            broadcastEvent({ type: 'sync', reason: 'files:upload', projectId });
+            return sendJson(res, 201, created);
+          }
+        }
+
+        const fileDownloadMatch = pathname.match(/^\/api\/files\/([^/]+)\/download$/);
+        if (method === 'GET' && fileDownloadMatch) {
+          const record = await db.getProjectFileWithContent(fileDownloadMatch[1]);
+          if (!record) return sendJson(res, 404, { error: 'File not found' });
+          if (!record.contentBase64 && record.externalUrl) {
+            res.writeHead(302, { Location: record.externalUrl });
+            res.end();
+            return;
+          }
+          const buf = Buffer.from(record.contentBase64, 'base64');
+          const inline = urlObj.searchParams.get('inline') === '1';
+          const asciiFallback = record.fileName.replace(/[^\x20-\x7E]/g, '_') || 'download';
+          const encodedName = encodeURIComponent(record.fileName);
+          res.writeHead(200, {
+            'Content-Type': record.mimeType || 'application/octet-stream',
+            'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`,
+            'Content-Length': buf.length,
+            'Cache-Control': 'private, max-age=60',
+          });
+          res.end(buf);
+          return;
+        }
+
+        const fileDeleteMatch = pathname.match(/^\/api\/files\/([^/]+)$/);
+        if (method === 'DELETE' && fileDeleteMatch) {
+          const deleted = await db.deleteProjectFile(fileDeleteMatch[1]);
+          broadcastEvent({ type: 'sync', reason: 'files:delete' });
+          return sendJson(res, 200, { deleted });
         }
 
         // Guidelines

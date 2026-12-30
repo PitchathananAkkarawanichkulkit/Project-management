@@ -31,6 +31,7 @@ import type {
   Project,
   ProjectCategory,
   ProjectDetailBundle,
+  ProjectFileItem,
   ProjectPhase,
   ProjectStatus,
   ProjectTemplate,
@@ -46,6 +47,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  UploadProjectFileInput,
   WebhookPlatform,
 } from '../shared/types';
 
@@ -429,6 +431,21 @@ export class VoxPilotDatabase {
         category TEXT NOT NULL DEFAULT 'general',
         payload_json TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS project_files (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        category TEXT NOT NULL DEFAULT 'other',
+        note TEXT NOT NULL DEFAULT '',
+        uploaded_by TEXT NOT NULL DEFAULT '',
+        external_url TEXT NOT NULL DEFAULT '',
+        content_base64 TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
       );
     `);
 
@@ -1276,6 +1293,88 @@ export class VoxPilotDatabase {
     this.db = nextDb;
     this.createSchema();
     this.persist();
+  }
+
+  listProjectFiles(projectId: string): ProjectFileItem[] {
+    const rows = this.queryAll(
+      `SELECT id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, created_at
+       FROM project_files WHERE project_id = ? ORDER BY created_at DESC`,
+      [projectId]
+    );
+    return rows.map((r) => ({
+      id: String(r.id),
+      projectId: String(r.project_id),
+      fileName: String(r.file_name),
+      mimeType: String(r.mime_type || 'application/octet-stream'),
+      sizeBytes: Number(r.size_bytes ?? 0),
+      category: String(r.category || 'other'),
+      note: String(r.note ?? ''),
+      uploadedBy: String(r.uploaded_by ?? ''),
+      externalUrl: String(r.external_url ?? ''),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  createProjectFile(input: UploadProjectFileInput): ProjectFileItem {
+    const id = makeId('fil');
+    const now = nowIso();
+    const contentBase64 = (input.contentBase64 ?? '').trim();
+    const sizeBytes =
+      input.sizeBytes !== undefined
+        ? Number(input.sizeBytes)
+        : contentBase64
+        ? Buffer.from(contentBase64, 'base64').length
+        : 0;
+    this.run(
+      `INSERT INTO project_files (
+         id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, content_base64, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        input.projectId,
+        input.fileName.trim(),
+        (input.mimeType || 'application/octet-stream').trim(),
+        sizeBytes,
+        (input.category || 'other').trim(),
+        (input.note || '').trim(),
+        (input.uploadedBy || '').trim(),
+        (input.externalUrl || '').trim(),
+        contentBase64,
+        now,
+      ]
+    );
+    this.touchProject(input.projectId);
+    this.persist();
+    return this.listProjectFiles(input.projectId).find((f) => f.id === id)!;
+  }
+
+  getProjectFileWithContent(
+    fileId: string
+  ): (ProjectFileItem & { contentBase64: string }) | null {
+    const rows = this.queryAll('SELECT * FROM project_files WHERE id = ?', [fileId]);
+    if (rows.length === 0) return null;
+    const r = rows[0];
+    return {
+      id: String(r.id),
+      projectId: String(r.project_id),
+      fileName: String(r.file_name),
+      mimeType: String(r.mime_type || 'application/octet-stream'),
+      sizeBytes: Number(r.size_bytes ?? 0),
+      category: String(r.category || 'other'),
+      note: String(r.note ?? ''),
+      uploadedBy: String(r.uploaded_by ?? ''),
+      externalUrl: String(r.external_url ?? ''),
+      createdAt: String(r.created_at),
+      contentBase64: String(r.content_base64 ?? ''),
+    };
+  }
+
+  deleteProjectFile(fileId: string): boolean {
+    const rows = this.queryAll('SELECT project_id FROM project_files WHERE id = ?', [fileId]);
+    this.run('DELETE FROM project_files WHERE id = ?', [fileId]);
+    if (rows.length > 0) this.touchProject(String(rows[0].project_id));
+    this.persist();
+    return true;
   }
 
   private touchProject(projectId: string): void {

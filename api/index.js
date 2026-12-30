@@ -1202,6 +1202,21 @@ var init_db = __esm({
         payload_json TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS project_files (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        category TEXT NOT NULL DEFAULT 'other',
+        note TEXT NOT NULL DEFAULT '',
+        uploaded_by TEXT NOT NULL DEFAULT '',
+        external_url TEXT NOT NULL DEFAULT '',
+        content_base64 TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+      );
     `);
         const taskColumns = this.queryAll("PRAGMA table_info(tasks)");
         if (!taskColumns.some((col) => col.name === "start_date")) {
@@ -1966,6 +1981,77 @@ var init_db = __esm({
         this.db = nextDb;
         this.createSchema();
         this.persist();
+      }
+      listProjectFiles(projectId) {
+        const rows = this.queryAll(
+          `SELECT id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, created_at
+       FROM project_files WHERE project_id = ? ORDER BY created_at DESC`,
+          [projectId]
+        );
+        return rows.map((r) => ({
+          id: String(r.id),
+          projectId: String(r.project_id),
+          fileName: String(r.file_name),
+          mimeType: String(r.mime_type || "application/octet-stream"),
+          sizeBytes: Number(r.size_bytes ?? 0),
+          category: String(r.category || "other"),
+          note: String(r.note ?? ""),
+          uploadedBy: String(r.uploaded_by ?? ""),
+          externalUrl: String(r.external_url ?? ""),
+          createdAt: String(r.created_at)
+        }));
+      }
+      createProjectFile(input) {
+        const id = makeId2("fil");
+        const now = nowIso2();
+        const contentBase64 = (input.contentBase64 ?? "").trim();
+        const sizeBytes = input.sizeBytes !== void 0 ? Number(input.sizeBytes) : contentBase64 ? Buffer.from(contentBase64, "base64").length : 0;
+        this.run(
+          `INSERT INTO project_files (
+         id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, content_base64, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            input.projectId,
+            input.fileName.trim(),
+            (input.mimeType || "application/octet-stream").trim(),
+            sizeBytes,
+            (input.category || "other").trim(),
+            (input.note || "").trim(),
+            (input.uploadedBy || "").trim(),
+            (input.externalUrl || "").trim(),
+            contentBase64,
+            now
+          ]
+        );
+        this.touchProject(input.projectId);
+        this.persist();
+        return this.listProjectFiles(input.projectId).find((f) => f.id === id);
+      }
+      getProjectFileWithContent(fileId) {
+        const rows = this.queryAll("SELECT * FROM project_files WHERE id = ?", [fileId]);
+        if (rows.length === 0) return null;
+        const r = rows[0];
+        return {
+          id: String(r.id),
+          projectId: String(r.project_id),
+          fileName: String(r.file_name),
+          mimeType: String(r.mime_type || "application/octet-stream"),
+          sizeBytes: Number(r.size_bytes ?? 0),
+          category: String(r.category || "other"),
+          note: String(r.note ?? ""),
+          uploadedBy: String(r.uploaded_by ?? ""),
+          externalUrl: String(r.external_url ?? ""),
+          createdAt: String(r.created_at),
+          contentBase64: String(r.content_base64 ?? "")
+        };
+      }
+      deleteProjectFile(fileId) {
+        const rows = this.queryAll("SELECT project_id FROM project_files WHERE id = ?", [fileId]);
+        this.run("DELETE FROM project_files WHERE id = ?", [fileId]);
+        if (rows.length > 0) this.touchProject(String(rows[0].project_id));
+        this.persist();
+        return true;
       }
       touchProject(projectId) {
         this.run("UPDATE projects SET updated_at = ? WHERE id = ?", [nowIso2(), projectId]);
@@ -4208,7 +4294,7 @@ var PostgresProjectDatabase = class {
   async ensureSchema() {
     try {
       const check = await this.queryAll(
-        "SELECT to_regclass('public.users') AS tbl"
+        "SELECT to_regclass('public.project_files') AS tbl"
       );
       if (check[0]?.tbl) return;
     } catch {
@@ -4332,6 +4418,22 @@ var PostgresProjectDatabase = class {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS project_files (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        file_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        category TEXT NOT NULL DEFAULT 'other',
+        note TEXT NOT NULL DEFAULT '',
+        uploaded_by TEXT NOT NULL DEFAULT '',
+        external_url TEXT NOT NULL DEFAULT '',
+        content_base64 TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_project_files_project_id ON project_files(project_id);
+
       ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
       ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
       ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
@@ -4340,6 +4442,7 @@ var PostgresProjectDatabase = class {
       ALTER TABLE project_templates ENABLE ROW LEVEL SECURITY;
       ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
       ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE project_files ENABLE ROW LEVEL SECURITY;
     `);
   }
   mapProjectRow(row) {
@@ -5008,16 +5111,93 @@ var PostgresProjectDatabase = class {
     };
   }
   async saveSettings(partial) {
-    const current = await this.getSettings();
-    const merged = { ...current, ...partial };
-    for (const [k, v] of Object.entries(merged)) {
+    const entries = Object.entries(partial).filter(([, v]) => v !== void 0);
+    if (entries.length > 0) {
+      const valuesSql = entries.map((_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`).join(", ");
+      const params = [];
+      for (const [k, v] of entries) {
+        params.push(k, String(v ?? ""));
+      }
       await this.exec(
-        `INSERT INTO settings (key, value) VALUES ($1, $2)
+        `INSERT INTO settings (key, value) VALUES ${valuesSql}
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-        [k, String(v ?? "")]
+        params
       );
     }
     return this.getSettings();
+  }
+  // === Project File Vault (Upload / Store / Download Real Files) ===
+  mapProjectFileRow(row) {
+    return {
+      id: String(row.id),
+      projectId: String(row.project_id),
+      fileName: String(row.file_name),
+      mimeType: String(row.mime_type || "application/octet-stream"),
+      sizeBytes: Number(row.size_bytes ?? 0),
+      category: String(row.category || "other"),
+      note: String(row.note ?? ""),
+      uploadedBy: String(row.uploaded_by ?? ""),
+      externalUrl: String(row.external_url ?? ""),
+      createdAt: String(row.created_at)
+    };
+  }
+  async listProjectFiles(projectId) {
+    const rows = await this.queryAll(
+      `SELECT id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, created_at
+       FROM project_files
+       WHERE project_id = $1
+       ORDER BY created_at DESC`,
+      [projectId]
+    );
+    return rows.map((r) => this.mapProjectFileRow(r));
+  }
+  async createProjectFile(input) {
+    const id = makeId("fil");
+    const now = nowIso();
+    const contentBase64 = (input.contentBase64 ?? "").trim();
+    const sizeBytes = input.sizeBytes !== void 0 ? Number(input.sizeBytes) : contentBase64 ? Buffer.from(contentBase64, "base64").length : 0;
+    await this.exec(
+      `INSERT INTO project_files (
+         id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, content_base64, created_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        id,
+        input.projectId,
+        input.fileName.trim(),
+        (input.mimeType || "application/octet-stream").trim(),
+        sizeBytes,
+        (input.category || "other").trim(),
+        (input.note || "").trim(),
+        (input.uploadedBy || "").trim(),
+        (input.externalUrl || "").trim(),
+        contentBase64,
+        now
+      ]
+    );
+    await this.touchProject(input.projectId);
+    const rows = await this.queryAll(
+      `SELECT id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, created_at
+       FROM project_files WHERE id = $1`,
+      [id]
+    );
+    return this.mapProjectFileRow(rows[0]);
+  }
+  async getProjectFileWithContent(fileId) {
+    const rows = await this.queryAll("SELECT * FROM project_files WHERE id = $1", [fileId]);
+    if (rows.length === 0) return null;
+    return {
+      ...this.mapProjectFileRow(rows[0]),
+      contentBase64: String(rows[0].content_base64 ?? "")
+    };
+  }
+  async deleteProjectFile(fileId) {
+    const rows = await this.queryAll(
+      "SELECT project_id FROM project_files WHERE id = $1",
+      [fileId]
+    );
+    await this.exec("DELETE FROM project_files WHERE id = $1", [fileId]);
+    if (rows.length > 0) await this.touchProject(rows[0].project_id);
+    return true;
   }
   // === Team Users & Roles (Admin / Member / Viewer) ===
   async listUsers() {
@@ -7065,6 +7245,58 @@ ${tasksMd || "-"}
             broadcastEvent({ type: "sync", reason: "docs:delete" });
             return sendJson(res, 200, { deleted });
           }
+        }
+        const projectFilesMatch = pathname.match(/^\/api\/projects\/([^/]+)\/files$/);
+        if (projectFilesMatch) {
+          const projectId = projectFilesMatch[1];
+          if (method === "GET") {
+            return sendJson(res, 200, await db.listProjectFiles(projectId));
+          }
+          if (method === "POST") {
+            const body = await readJsonBody(req);
+            if (!body.fileName?.trim()) {
+              return sendJson(res, 400, { error: "fileName is required" });
+            }
+            if (body.contentBase64 && body.contentBase64.length > 44e5) {
+              return sendJson(res, 413, {
+                error: "\u0E44\u0E1F\u0E25\u0E4C\u0E21\u0E35\u0E02\u0E19\u0E32\u0E14\u0E43\u0E2B\u0E0D\u0E48\u0E40\u0E01\u0E34\u0E19 3 MB \u2014 \u0E41\u0E19\u0E30\u0E19\u0E33\u0E40\u0E01\u0E47\u0E1A\u0E44\u0E1F\u0E25\u0E4C\u0E1A\u0E19 Google Drive / SharePoint \u0E41\u0E25\u0E49\u0E27\u0E27\u0E32\u0E07\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E41\u0E17\u0E19\u0E04\u0E23\u0E31\u0E1A"
+              });
+            }
+            const created = await db.createProjectFile({
+              ...body,
+              projectId
+            });
+            broadcastEvent({ type: "sync", reason: "files:upload", projectId });
+            return sendJson(res, 201, created);
+          }
+        }
+        const fileDownloadMatch = pathname.match(/^\/api\/files\/([^/]+)\/download$/);
+        if (method === "GET" && fileDownloadMatch) {
+          const record = await db.getProjectFileWithContent(fileDownloadMatch[1]);
+          if (!record) return sendJson(res, 404, { error: "File not found" });
+          if (!record.contentBase64 && record.externalUrl) {
+            res.writeHead(302, { Location: record.externalUrl });
+            res.end();
+            return;
+          }
+          const buf = Buffer.from(record.contentBase64, "base64");
+          const inline2 = urlObj.searchParams.get("inline") === "1";
+          const asciiFallback = record.fileName.replace(/[^\x20-\x7E]/g, "_") || "download";
+          const encodedName = encodeURIComponent(record.fileName);
+          res.writeHead(200, {
+            "Content-Type": record.mimeType || "application/octet-stream",
+            "Content-Disposition": `${inline2 ? "inline" : "attachment"}; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`,
+            "Content-Length": buf.length,
+            "Cache-Control": "private, max-age=60"
+          });
+          res.end(buf);
+          return;
+        }
+        const fileDeleteMatch = pathname.match(/^\/api\/files\/([^/]+)$/);
+        if (method === "DELETE" && fileDeleteMatch) {
+          const deleted = await db.deleteProjectFile(fileDeleteMatch[1]);
+          broadcastEvent({ type: "sync", reason: "files:delete" });
+          return sendJson(res, 200, { deleted });
         }
         const guidelineMatch = pathname.match(/^\/api\/guidelines\/([^/]+)\/toggle$/);
         if (method === "POST" && guidelineMatch) {

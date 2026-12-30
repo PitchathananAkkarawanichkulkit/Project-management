@@ -247,7 +247,17 @@ export function App() {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [globalToast, setGlobalToast] = useState<string | null>(null);
 
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    try {
+      const savedLang = window.localStorage.getItem('pm_ui_language_v1');
+      if (savedLang === 'en' || savedLang === 'th') {
+        return { ...DEFAULT_SETTINGS, language: savedLang };
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_SETTINGS;
+  });
   const [dbPath, setDbPath] = useState<string>('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -338,7 +348,20 @@ export function App() {
           : Promise.resolve({ user: null, hasUsers: false, dbEngine: 'sqlite' } as AuthStatus),
       ]);
       setProjects(list);
-      setSettings(loadedSettings);
+      setSettings((prev) => {
+        let localLang: AppLanguage | null = null;
+        try {
+          const saved = window.localStorage.getItem('pm_ui_language_v1');
+          if (saved === 'th' || saved === 'en') localLang = saved;
+        } catch {
+          // ignore
+        }
+        return {
+          ...prev,
+          ...loadedSettings,
+          language: localLang ?? loadedSettings.language,
+        };
+      });
       setDbPath(dbInfo.dbPath);
       setAllTasks(crossTasks);
       setSavedTemplates(tpls);
@@ -836,7 +859,30 @@ export function App() {
   };
 
   const handleSaveSettings = async (partial: Partial<AppSettings>) => {
+    const keys = Object.keys(partial);
+    const isLanguageOnly = keys.length === 1 && keys[0] === 'language' && partial.language;
+
+    // Persist language locally & apply optimistic UI state immediately (0ms latency)
+    if (partial.language) {
+      try {
+        window.localStorage.setItem('pm_ui_language_v1', partial.language);
+      } catch {
+        // ignore
+      }
+    }
+
+    if (isLanguageOnly) {
+      setSettings((prev) => ({ ...prev, language: partial.language! }));
+      if (!isReadOnly) {
+        void window.voxpilot.settings.save({ language: partial.language }).catch(() => {
+          // non-blocking background sync
+        });
+      }
+      return;
+    }
+
     if (guardReadOnly()) return;
+    setSettings((prev) => ({ ...prev, ...partial }));
     const updated = await window.voxpilot.settings.save(partial);
     setSettings(updated);
   };
@@ -1841,6 +1887,8 @@ export function App() {
                   projectName={bundle.project.name}
                   documents={bundle.documents}
                   searchQuery={globalSearch}
+                  currentUserName={authStatus.user?.displayName || myName}
+                  isReadOnly={isReadOnly}
                   onCreateDoc={handleCreateDoc}
                   onUpdateDoc={handleUpdateDoc}
                   onDeleteDoc={handleDeleteDoc}

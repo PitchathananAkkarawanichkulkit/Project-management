@@ -28,6 +28,7 @@ import type {
   LiveSyncEvent,
   Project,
   ProjectDetailBundle,
+  ProjectFileItem,
   ProjectPhase,
   ProjectTemplate,
   ProjectWithStats,
@@ -1079,14 +1080,105 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
       },
     },
 
+    files: {
+      list: async (projectId) => {
+        try {
+          const raw = window.localStorage.getItem(`pm_vault_files_${projectId}`);
+          const arr = raw ? (JSON.parse(raw) as Array<ProjectFileItem & { contentBase64?: string }>) : [];
+          return arr.map(({ contentBase64: _c, ...meta }) => meta);
+        } catch {
+          return [];
+        }
+      },
+      upload: async (input) => {
+        const key = `pm_vault_files_${input.projectId}`;
+        const raw = window.localStorage.getItem(key);
+        const arr = raw ? (JSON.parse(raw) as Array<ProjectFileItem & { contentBase64?: string }>) : [];
+        const item: ProjectFileItem & { contentBase64?: string } = {
+          id: makeId('fil'),
+          projectId: input.projectId,
+          fileName: input.fileName.trim(),
+          mimeType: input.mimeType || 'application/octet-stream',
+          sizeBytes: input.sizeBytes ?? 0,
+          category: input.category || 'other',
+          note: input.note || '',
+          uploadedBy: input.uploadedBy || '',
+          externalUrl: input.externalUrl || '',
+          contentBase64: input.contentBase64 || '',
+          createdAt: nowIso(),
+        };
+        arr.unshift(item);
+        window.localStorage.setItem(key, JSON.stringify(arr));
+        const { contentBase64: _c, ...meta } = item;
+        return meta;
+      },
+      download: async (fileId, fileName, externalUrl) => {
+        if (externalUrl) {
+          window.open(externalUrl, '_blank', 'noopener,noreferrer');
+          return { saved: true, filePath: externalUrl };
+        }
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (!k || !k.startsWith('pm_vault_files_')) continue;
+          const arr = JSON.parse(window.localStorage.getItem(k) || '[]') as Array<
+            ProjectFileItem & { contentBase64?: string }
+          >;
+          const found = arr.find((f) => f.id === fileId);
+          if (found?.contentBase64) {
+            const bin = atob(found.contentBase64);
+            const bytes = new Uint8Array(bin.length);
+            for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+            helpers.triggerDownload(new Blob([bytes], { type: found.mimeType }), found.fileName || fileName);
+            return { saved: true, filePath: found.fileName };
+          }
+        }
+        return { saved: false };
+      },
+      preview: async (fileId, externalUrl) => {
+        if (externalUrl) {
+          window.open(externalUrl, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (!k || !k.startsWith('pm_vault_files_')) continue;
+          const arr = JSON.parse(window.localStorage.getItem(k) || '[]') as Array<
+            ProjectFileItem & { contentBase64?: string }
+          >;
+          const found = arr.find((f) => f.id === fileId);
+          if (found?.contentBase64) {
+            const bin = atob(found.contentBase64);
+            const bytes = new Uint8Array(bin.length);
+            for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+            const url = URL.createObjectURL(new Blob([bytes], { type: found.mimeType }));
+            window.open(url, '_blank', 'noopener,noreferrer');
+            return;
+          }
+        }
+      },
+      delete: async (fileId) => {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (!k || !k.startsWith('pm_vault_files_')) continue;
+          const arr = JSON.parse(window.localStorage.getItem(k) || '[]') as ProjectFileItem[];
+          const next = arr.filter((f) => f.id !== fileId);
+          if (next.length !== arr.length) {
+            window.localStorage.setItem(k, JSON.stringify(next));
+            return true;
+          }
+        }
+        return false;
+      },
+    },
+
     auth: {
       getStatus: async () => ({
         user: null,
         hasUsers: false,
         dbEngine: 'browser',
       }),
-      login: async () => ({ ok: false, error: 'Team Auth requires Microsoft SQL Server backend' }),
-      register: async () => ({ ok: false, error: 'Team Auth requires Microsoft SQL Server backend' }),
+      login: async () => ({ ok: false, error: 'Team Auth requires Supabase PostgreSQL backend' }),
+      register: async () => ({ ok: false, error: 'Team Auth requires Supabase PostgreSQL backend' }),
       logout: async () => {},
       listUsers: async () => [],
       deleteUser: async () => false,

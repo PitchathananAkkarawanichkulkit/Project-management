@@ -269,6 +269,31 @@ export interface CrossProjectTask extends Task {
   projectPhases: PhaseDefinition[];
 }
 
+export interface ProjectFileItem {
+  id: string;
+  projectId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  category: string;
+  note: string;
+  uploadedBy: string;
+  externalUrl: string;
+  createdAt: string;
+}
+
+export interface UploadProjectFileInput {
+  projectId: string;
+  fileName: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  category?: string;
+  note?: string;
+  uploadedBy?: string;
+  externalUrl?: string;
+  contentBase64?: string;
+}
+
 export interface DocumentItem {
   id: string;
   projectId: string;

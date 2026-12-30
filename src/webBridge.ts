@@ -329,6 +329,47 @@ function createRemoteApiBridge(): VoxPilotBridge {
       },
     },
 
+    files: {
+      list: (projectId) => apiJson(`/api/projects/${encodeURIComponent(projectId)}/files`),
+      upload: (input) =>
+        apiJson(`/api/projects/${encodeURIComponent(input.projectId)}/files`, {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
+      download: async (fileId, fileName, externalUrl) => {
+        if (externalUrl) {
+          window.open(externalUrl, '_blank', 'noopener,noreferrer');
+          return { saved: true, filePath: externalUrl };
+        }
+        const headers: Record<string, string> = {};
+        const token = getStoredAuthToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}/download`, { headers });
+        if (!res.ok) throw new Error(`Download failed (${res.status})`);
+        const blob = await res.blob();
+        triggerDownload(blob, fileName || 'document');
+        return { saved: true, filePath: fileName };
+      },
+      preview: async (fileId, externalUrl) => {
+        if (externalUrl) {
+          window.open(externalUrl, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        window.open(
+          `/api/files/${encodeURIComponent(fileId)}/download?inline=1`,
+          '_blank',
+          'noopener,noreferrer'
+        );
+      },
+      delete: async (fileId) => {
+        const res = await apiJson<{ deleted: boolean }>(
+          `/api/files/${encodeURIComponent(fileId)}`,
+          { method: 'DELETE' }
+        );
+        return Boolean(res.deleted);
+      },
+    },
+
     guidelines: {
       toggle: (id, isCompleted) =>
         apiJson(`/api/guidelines/${encodeURIComponent(id)}/toggle`, {
@@ -542,6 +583,15 @@ export function createWebBridge(): VoxPilotBridge {
       applyPlan: (input) => resolveBridge().then((b) => b.docs.applyPlan(input)),
       exportMarkdown: (p) => resolveBridge().then((b) => b.docs.exportMarkdown(p)),
       exportPdf: (p) => resolveBridge().then((b) => b.docs.exportPdf(p)),
+    },
+    files: {
+      list: (projectId) => resolveBridge().then((b) => b.files.list(projectId)),
+      upload: (input) => resolveBridge().then((b) => b.files.upload(input)),
+      download: (fileId, fileName, externalUrl) =>
+        resolveBridge().then((b) => b.files.download(fileId, fileName, externalUrl)),
+      preview: (fileId, externalUrl) =>
+        resolveBridge().then((b) => b.files.preview(fileId, externalUrl)),
+      delete: (fileId) => resolveBridge().then((b) => b.files.delete(fileId)),
     },
     guidelines: {
       toggle: (id, c) => resolveBridge().then((b) => b.guidelines.toggle(id, c)),

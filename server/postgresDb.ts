@@ -29,6 +29,7 @@ import type {
   Project,
   ProjectCategory,
   ProjectDetailBundle,
+  ProjectFileItem,
   ProjectPhase,
   ProjectStatus,
   ProjectTemplate,
@@ -44,6 +45,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  UploadProjectFileInput,
   UserRole,
   WebhookPlatform,
 } from '../shared/types';
@@ -158,7 +160,7 @@ export class PostgresProjectDatabase {
     // Fast-path: skip DDL locks on warm/existing Supabase databases
     try {
       const check = await this.queryAll<{ tbl: string | null }>(
-        "SELECT to_regclass('public.users') AS tbl"
+        "SELECT to_regclass('public.project_files') AS tbl"
       );
       if (check[0]?.tbl) return;
     } catch {
@@ -284,6 +286,22 @@ export class PostgresProjectDatabase {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS project_files (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        file_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        category TEXT NOT NULL DEFAULT 'other',
+        note TEXT NOT NULL DEFAULT '',
+        uploaded_by TEXT NOT NULL DEFAULT '',
+        external_url TEXT NOT NULL DEFAULT '',
+        content_base64 TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_project_files_project_id ON project_files(project_id);
+
       ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
       ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
       ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
@@ -292,6 +310,7 @@ export class PostgresProjectDatabase {
       ALTER TABLE project_templates ENABLE ROW LEVEL SECURITY;
       ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
       ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE project_files ENABLE ROW LEVEL SECURITY;
     `);
   }
 
@@ -1041,16 +1060,105 @@ export class PostgresProjectDatabase {
   }
 
   async saveSettings(partial: Partial<AppSettings>): Promise<AppSettings> {
-    const current = await this.getSettings();
-    const merged: AppSettings = { ...current, ...partial };
-    for (const [k, v] of Object.entries(merged)) {
+    const entries = Object.entries(partial).filter(([, v]) => v !== undefined);
+    if (entries.length > 0) {
+      const valuesSql = entries.map((_, i) => `($${i * 2 + 1}, $${i * 2 + 2})`).join(', ');
+      const params: unknown[] = [];
+      for (const [k, v] of entries) {
+        params.push(k, String(v ?? ''));
+      }
       await this.exec(
-        `INSERT INTO settings (key, value) VALUES ($1, $2)
+        `INSERT INTO settings (key, value) VALUES ${valuesSql}
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-        [k, String(v ?? '')]
+        params
       );
     }
     return this.getSettings();
+  }
+
+  // === Project File Vault (Upload / Store / Download Real Files) ===
+  private mapProjectFileRow(row: Record<string, unknown>): ProjectFileItem {
+    return {
+      id: String(row.id),
+      projectId: String(row.project_id),
+      fileName: String(row.file_name),
+      mimeType: String(row.mime_type || 'application/octet-stream'),
+      sizeBytes: Number(row.size_bytes ?? 0),
+      category: String(row.category || 'other'),
+      note: String(row.note ?? ''),
+      uploadedBy: String(row.uploaded_by ?? ''),
+      externalUrl: String(row.external_url ?? ''),
+      createdAt: String(row.created_at),
+    };
+  }
+
+  async listProjectFiles(projectId: string): Promise<ProjectFileItem[]> {
+    const rows = await this.queryAll(
+      `SELECT id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, created_at
+       FROM project_files
+       WHERE project_id = $1
+       ORDER BY created_at DESC`,
+      [projectId]
+    );
+    return rows.map((r) => this.mapProjectFileRow(r));
+  }
+
+  async createProjectFile(input: UploadProjectFileInput): Promise<ProjectFileItem> {
+    const id = makeId('fil');
+    const now = nowIso();
+    const contentBase64 = (input.contentBase64 ?? '').trim();
+    const sizeBytes =
+      input.sizeBytes !== undefined
+        ? Number(input.sizeBytes)
+        : contentBase64
+        ? Buffer.from(contentBase64, 'base64').length
+        : 0;
+    await this.exec(
+      `INSERT INTO project_files (
+         id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, content_base64, created_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        id,
+        input.projectId,
+        input.fileName.trim(),
+        (input.mimeType || 'application/octet-stream').trim(),
+        sizeBytes,
+        (input.category || 'other').trim(),
+        (input.note || '').trim(),
+        (input.uploadedBy || '').trim(),
+        (input.externalUrl || '').trim(),
+        contentBase64,
+        now,
+      ]
+    );
+    await this.touchProject(input.projectId);
+    const rows = await this.queryAll(
+      `SELECT id, project_id, file_name, mime_type, size_bytes, category, note, uploaded_by, external_url, created_at
+       FROM project_files WHERE id = $1`,
+      [id]
+    );
+    return this.mapProjectFileRow(rows[0]);
+  }
+
+  async getProjectFileWithContent(
+    fileId: string
+  ): Promise<(ProjectFileItem & { contentBase64: string }) | null> {
+    const rows = await this.queryAll('SELECT * FROM project_files WHERE id = $1', [fileId]);
+    if (rows.length === 0) return null;
+    return {
+      ...this.mapProjectFileRow(rows[0]),
+      contentBase64: String(rows[0].content_base64 ?? ''),
+    };
+  }
+
+  async deleteProjectFile(fileId: string): Promise<boolean> {
+    const rows = await this.queryAll<{ project_id: string }>(
+      'SELECT project_id FROM project_files WHERE id = $1',
+      [fileId]
+    );
+    await this.exec('DELETE FROM project_files WHERE id = $1', [fileId]);
+    if (rows.length > 0) await this.touchProject(rows[0].project_id);
+    return true;
   }
 
   // === Team Users & Roles (Admin / Member / Viewer) ===

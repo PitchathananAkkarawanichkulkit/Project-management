@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,6 +24,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  UploadProjectFileInput,
   WebhookPlatform,
 } from '../shared/types';
 
@@ -587,6 +588,48 @@ ${tasksMd || '-'}
       onlineCount: 1,
     };
   });
+
+  ipcMain.handle('files:list', (_e, projectId: string) =>
+    requireDb().listProjectFiles(projectId)
+  );
+  ipcMain.handle('files:upload', (_e, input: UploadProjectFileInput) =>
+    requireDb().createProjectFile(input)
+  );
+  ipcMain.handle(
+    'files:download',
+    async (_e, payload: { fileId: string; fileName: string; externalUrl?: string }) => {
+      if (payload.externalUrl) {
+        await shell.openExternal(payload.externalUrl);
+        return { saved: true, filePath: payload.externalUrl };
+      }
+      const record = requireDb().getProjectFileWithContent(payload.fileId);
+      if (!record || !record.contentBase64) return { saved: false };
+      const result = await dialog.showSaveDialog({
+        title: 'ดาวน์โหลดไฟล์เอกสารโปรเจ็ค',
+        defaultPath: record.fileName || payload.fileName,
+      });
+      if (result.canceled || !result.filePath) return { saved: false };
+      fs.writeFileSync(result.filePath, Buffer.from(record.contentBase64, 'base64'));
+      return { saved: true, filePath: result.filePath };
+    }
+  );
+  ipcMain.handle(
+    'files:preview',
+    async (_e, payload: { fileId: string; externalUrl?: string }) => {
+      if (payload.externalUrl) {
+        await shell.openExternal(payload.externalUrl);
+        return;
+      }
+      const record = requireDb().getProjectFileWithContent(payload.fileId);
+      if (!record || !record.contentBase64) return;
+      const tmpPath = path.join(os.tmpdir(), `pm_preview_${record.id}_${record.fileName.replace(/[<>:"/\\|?*]+/g, '_')}`);
+      fs.writeFileSync(tmpPath, Buffer.from(record.contentBase64, 'base64'));
+      await shell.openPath(tmpPath);
+    }
+  );
+  ipcMain.handle('files:delete', (_e, fileId: string) =>
+    requireDb().deleteProjectFile(fileId)
+  );
 
   ipcMain.handle('db:backup', async () => {
     const result = await dialog.showSaveDialog({

@@ -18,6 +18,7 @@ import type {
   ImportedFilePayload,
   LiveSyncEvent,
   ProjectDetailBundle,
+  ProjectFileItem,
   ProjectTemplate,
   ProjectWithStats,
   ShareInfo,
@@ -25,6 +26,7 @@ import type {
   UpdateDocInput,
   UpdateProjectInput,
   UpdateTaskInput,
+  UploadProjectFileInput,
   UserRole,
   WebhookPlatform,
 } from '../shared/types';
@@ -82,6 +84,17 @@ export interface VoxPilotBridge {
       content: string;
       projectName: string;
     }) => Promise<{ saved: boolean; filePath?: string }>;
+  };
+  files: {
+    list: (projectId: string) => Promise<ProjectFileItem[]>;
+    upload: (input: UploadProjectFileInput) => Promise<ProjectFileItem>;
+    download: (
+      fileId: string,
+      fileName: string,
+      externalUrl?: string
+    ) => Promise<{ saved: boolean; filePath?: string }>;
+    preview: (fileId: string, externalUrl?: string) => Promise<void>;
+    delete: (fileId: string) => Promise<boolean>;
   };
   guidelines: {
     toggle: (id: string, isCompleted: boolean) => Promise<GuidelineItem | null>;
@@ -162,6 +175,15 @@ const api: VoxPilotBridge = {
     applyPlan: (input) => ipcRenderer.invoke('docs:applyPlan', input),
     exportMarkdown: (payload) => ipcRenderer.invoke('docs:exportMarkdown', payload),
     exportPdf: (payload) => ipcRenderer.invoke('docs:exportPdf', payload),
+  },
+  files: {
+    list: (projectId) => ipcRenderer.invoke('files:list', projectId),
+    upload: (input) => ipcRenderer.invoke('files:upload', input),
+    download: (fileId, fileName, externalUrl) =>
+      ipcRenderer.invoke('files:download', { fileId, fileName, externalUrl }),
+    preview: (fileId, externalUrl) =>
+      ipcRenderer.invoke('files:preview', { fileId, externalUrl }),
+    delete: (fileId) => ipcRenderer.invoke('files:delete', fileId),
   },
   guidelines: {
     toggle: (id, isCompleted) =>
