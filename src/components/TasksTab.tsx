@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
   FileUp,
   Filter,
+  FolderPlus,
   GanttChartSquare,
   GripVertical,
   Hourglass,
@@ -42,6 +43,7 @@ import {
   SlidersHorizontal,
   Square,
   Table2,
+  Tag,
   Timer,
   Trash2,
   Upload,
@@ -224,12 +226,19 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     setShowAddForm(true);
   };
   const [phaseFilter, setPhaseFilter] = useState<ProjectPhase | 'all'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [ownerFilter, setOwnerFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all' | 'overdue'>('all');
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all');
 
-  // Kanban quick inline add per status column
-  const [quickAddCol, setQuickAddCol] = useState<TaskStatus | null>(null);
+  // Kanban Board grouping (by Status, Priority, or Category/Tag)
+  const [boardGroupBy, setBoardGroupBy] = useState<'status' | 'priority' | 'category'>('status');
+  const [boardCustomCategories, setBoardCustomCategories] = useState<string[]>([]);
+  const [showNewBoardCat, setShowNewBoardCat] = useState(false);
+  const [newBoardCatName, setNewBoardCatName] = useState('');
+
+  // Kanban quick inline add per column
+  const [quickAddCol, setQuickAddCol] = useState<string | null>(null);
   const [quickAddTitle, setQuickAddTitle] = useState('');
   const [savingQuickAdd, setSavingQuickAdd] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -238,9 +247,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   const [inlinePhaseName, setInlinePhaseName] = useState('');
   const [savingInlinePhase, setSavingInlinePhase] = useState(false);
 
-  // Drag & Drop state (Kanban status columns & Roadmap phase sections)
+  // Drag & Drop state (Kanban columns & Roadmap phase sections)
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
-  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  const [dragOverBoardCol, setDragOverBoardCol] = useState<string | null>(null);
   const [dragOverPhase, setDragOverPhase] = useState<ProjectPhase | null>(null);
 
   // Expanded sub-tasks state per card + inline quick-add draft per card
@@ -648,32 +657,89 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
   }, [tasks, teamMembers]);
 
+  const categoryOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of boardCustomCategories) {
+      const clean = c.trim();
+      if (clean && !map.has(clean.toLowerCase())) map.set(clean.toLowerCase(), clean);
+    }
+    for (const t of tasks) {
+      for (const rawTag of t.tags ?? []) {
+        const clean = rawTag.trim();
+        if (clean && !map.has(clean.toLowerCase())) map.set(clean.toLowerCase(), clean);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [tasks, boardCustomCategories]);
+
+  const suggestedCategories = useMemo(() => {
+    const defaults =
+      lang === 'en'
+        ? ['Documentation', 'Development', 'Testing / UAT', 'Coordination', 'Delivery']
+        : ['เอกสาร/TOR', 'พัฒนา/ติดตั้ง', 'ทดสอบ UAT', 'ประสานงาน', 'ส่งมอบงาน'];
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const item of [...categoryOptions, ...defaults]) {
+      const k = item.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push(item);
+      }
+    }
+    return merged.slice(0, 8);
+  }, [categoryOptions, lang]);
+
+  const toggleTagInCsv = (csv: string, tagName: string): string => {
+    const list = csv
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = list.some((t) => t.toLowerCase() === tagName.toLowerCase());
+    if (exists) {
+      return list.filter((t) => t.toLowerCase() !== tagName.toLowerCase()).join(', ');
+    }
+    return [tagName, ...list].join(', ');
+  };
+
   const hasActiveFilters =
     phaseFilter !== 'all' ||
+    categoryFilter !== 'all' ||
     ownerFilter !== 'all' ||
     statusFilter !== 'all' ||
     priorityFilter !== 'all';
 
   const resetAllFilters = () => {
     setPhaseFilter('all');
+    setCategoryFilter('all');
     setOwnerFilter('all');
     setStatusFilter('all');
     setPriorityFilter('all');
   };
 
-  const handleQuickAddColumnTask = async (colStatus: TaskStatus) => {
+  const handleQuickAddBoardTask = async (
+    payloadBuilder: (title: string) => Partial<CreateTaskInput>
+  ) => {
     const title = quickAddTitle.trim();
     if (!title || savingQuickAdd) return;
     setSavingQuickAdd(true);
     try {
+      const extra = payloadBuilder(title);
       await onCreateTask({
         projectId,
         title,
-        phase: phaseFilter !== 'all' ? phaseFilter : currentPhase,
-        status: colStatus,
-        priority: priorityFilter !== 'all' ? priorityFilter : 'medium',
+        phase: extra.phase ?? (phaseFilter !== 'all' ? phaseFilter : currentPhase),
+        status:
+          extra.status ??
+          (statusFilter !== 'all' && statusFilter !== 'overdue' ? statusFilter : 'todo'),
+        priority: extra.priority ?? (priorityFilter !== 'all' ? priorityFilter : 'medium'),
         owner:
-          ownerFilter !== 'all' && ownerFilter !== '__unassigned__' ? ownerFilter : '',
+          extra.owner ??
+          (ownerFilter !== 'all' && ownerFilter !== '__unassigned__' ? ownerFilter : ''),
+        tags:
+          extra.tags ??
+          (categoryFilter !== 'all' && categoryFilter !== '__uncategorized__'
+            ? [categoryFilter]
+            : []),
       });
       setQuickAddTitle('');
       setQuickAddCol(null);
@@ -686,6 +752,12 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return tasks.filter((t) => {
       if (phaseFilter !== 'all' && t.phase !== phaseFilter) return false;
+      if (categoryFilter === '__uncategorized__') {
+        if ((t.tags ?? []).some((tag) => tag.trim().length > 0)) return false;
+      } else if (categoryFilter !== 'all') {
+        const catLower = categoryFilter.toLowerCase();
+        if (!(t.tags ?? []).some((tag) => tag.trim().toLowerCase() === catLower)) return false;
+      }
       if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
       if (statusFilter === 'overdue') {
         const d = t.status !== 'done' ? daysUntilDate(t.dueDate) : null;
@@ -793,7 +865,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         }}
         onDragEnd={() => {
           setDraggingTaskId(null);
-          setDragOverStatus(null);
+          setDragOverBoardCol(null);
           setDragOverPhase(null);
         }}
         className={`cursor-grab active:cursor-grabbing rounded-2xl border p-3 transition ${
@@ -1324,6 +1396,28 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           </select>
 
           <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+          >
+            <option value="all">
+              {tr(
+                lang,
+                `ทุกหมวดหมู่${categoryOptions.length ? ` (${categoryOptions.length})` : ''}`,
+                `All Categories${categoryOptions.length ? ` (${categoryOptions.length})` : ''}`
+              )}
+            </option>
+            {categoryOptions.map((cat) => (
+              <option key={cat} value={cat}>
+                #{cat}
+              </option>
+            ))}
+            <option value="__uncategorized__">
+              {tr(lang, 'ยังไม่ระบุหมวดหมู่', 'Uncategorized')}
+            </option>
+          </select>
+
+          <select
             value={ownerFilter}
             onChange={(e) => setOwnerFilter(e.target.value)}
             className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
@@ -1592,15 +1686,46 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                {tr(lang, 'แท็ก (คั่นด้วยจุลภาค)', 'Tags (comma separated)')}
+                {tr(lang, 'หมวดหมู่ / แท็ก (คั่นด้วยจุลภาค)', 'Category / Tags (comma separated)')}
               </label>
               <input
-                placeholder={tr(lang, 'เช่น สำคัญ, ประชุม', 'e.g. Priority, Meeting')}
+                placeholder={tr(lang, 'เช่น เอกสาร/TOR, ทดสอบ', 'e.g. Documentation, UAT')}
                 value={newTask.tags}
                 onChange={(e) => setNewTask({ ...newTask, tags: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
               />
             </div>
+          </div>
+
+          {/* 1-Click Category Quick-Pick Chips */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-slate-400">
+              <Tag className="h-3 w-3" />
+              {tr(lang, 'เลือกหมวดหมู่ด่วน:', 'Quick category:')}
+            </span>
+            {suggestedCategories.map((cat) => {
+              const selected = newTask.tags
+                .split(',')
+                .map((s) => s.trim().toLowerCase())
+                .includes(cat.toLowerCase());
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() =>
+                    setNewTask((prev) => ({ ...prev, tags: toggleTagInCsv(prev.tags, cat) }))
+                  }
+                  className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition ${
+                    selected
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900'
+                  }`}
+                >
+                  {selected ? '✓ ' : '+ '}
+                  {cat}
+                </button>
+              );
+            })}
           </div>
 
           {/* Sub-tasks Builder in Add Form */}
@@ -1710,135 +1835,324 @@ export const TasksTab: React.FC<TasksTabProps> = ({
 
       {/* Main Content: 7 Views */}
       {viewMode === 'kanban' ? (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {statusColumns.map((col) => {
-            const colTasks = filteredTasks.filter((t) => t.status === col.id);
-            const Icon = col.icon;
-            const isOver = dragOverStatus === col.id;
-            return (
-              <div
-                key={col.id}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  if (dragOverStatus !== col.id) setDragOverStatus(col.id);
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                    setDragOverStatus((prev) => (prev === col.id ? null : prev));
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const taskId = e.dataTransfer.getData('text/plain') || draggingTaskId;
-                  setDragOverStatus(null);
-                  setDraggingTaskId(null);
-                  if (!taskId) return;
-                  const dragged = tasks.find((t) => t.id === taskId);
-                  if (dragged && dragged.status !== col.id) {
-                    void onUpdateTask({ id: taskId, status: col.id });
-                  }
-                }}
-                className={`flex min-h-[220px] flex-col rounded-2xl border p-2.5 backdrop-blur-xs transition ${
-                  isOver
-                    ? 'border-2 border-dashed border-[#4258E8] bg-[#E8EFFF]/90 shadow-inner'
-                    : 'border-white/85 bg-[#F2F5FE]/70'
-                }`}
-              >
-                <div className="mb-3 flex items-center justify-between px-1">
-                  <div className={`flex items-center gap-1.5 text-xs font-bold ${col.dotColor}`}>
-                    <Icon className="h-4 w-4" />
-                    {col.label}
-                  </div>
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600 shadow-xs">
-                    {colTasks.length}
-                  </span>
-                </div>
-                <div className="flex-1 space-y-2.5">
-                  {colTasks.length === 0 ? (
-                    <div
-                      className={`rounded-xl border border-dashed p-4 text-center text-xs transition ${
-                        isOver
-                          ? 'border-[#4258E8] bg-white/80 font-semibold text-[#4258E8]'
-                          : 'border-slate-300 bg-white/50 text-slate-400'
-                      }`}
-                    >
-                      {isOver
-                        ? tr(lang, `วางที่นี่ → ${col.label}`, `Drop here → ${col.label}`)
-                        : tr(lang, 'ลากการ์ดมาวางที่นี่ได้', 'Drag & drop tasks here')}
-                    </div>
-                  ) : (
-                    <>
-                      {colTasks.map(renderTaskCard)}
-                      {isOver && (
-                        <div className="rounded-xl border-2 border-dashed border-[#4258E8]/60 bg-white/70 p-2.5 text-center text-[11px] font-semibold text-[#4258E8]">
-                          {tr(lang, `วางเพื่อย้ายไป "${col.label}"`, `Drop to move to "${col.label}"`)}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
+        <div className="space-y-3">
+          {/* Kanban Column Grouping Switcher */}
+          <div className="soft-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-0.5">
+                <Layers className="h-3.5 w-3.5 text-slate-400" />
+                {tr(lang, 'จัดคอลัมน์บอร์ดตาม:', 'Board columns by:')}
+              </span>
+              {(
+                [
+                  { id: 'status', label: tr(lang, 'สถานะ (Status)', 'Status') },
+                  { id: 'category', label: tr(lang, 'หมวดหมู่ (Category)', 'Category') },
+                  { id: 'priority', label: tr(lang, 'ความสำคัญ (Priority)', 'Priority') },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setBoardGroupBy(opt.id);
+                    setQuickAddCol(null);
+                  }}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                    boardGroupBy === opt.id
+                      ? 'theme-btn-primary shadow-2xs'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
 
-                {/* Quick Inline Add at bottom of Kanban column */}
-                <div className="mt-2.5 pt-2 border-t border-slate-200/60">
-                  {quickAddCol === col.id ? (
-                    <div className="space-y-1.5">
-                      <input
-                        autoFocus
-                        value={quickAddTitle}
-                        onChange={(e) => setQuickAddTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void handleQuickAddColumnTask(col.id);
-                          } else if (e.key === 'Escape') {
-                            setQuickAddCol(null);
-                            setQuickAddTitle('');
+              {boardGroupBy === 'category' &&
+                (showNewBoardCat ? (
+                  <div className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5">
+                    <input
+                      autoFocus
+                      value={newBoardCatName}
+                      onChange={(e) => setNewBoardCatName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const clean = newBoardCatName.trim();
+                          if (clean) {
+                            setBoardCustomCategories((prev) =>
+                              prev.some((c) => c.toLowerCase() === clean.toLowerCase())
+                                ? prev
+                                : [clean, ...prev]
+                            );
                           }
-                        }}
-                        placeholder={tr(lang, 'พิมพ์ชื่องานแล้วกด Enter...', 'Task title + Enter...')}
-                        className="w-full rounded-xl border border-[#111C22]/30 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
-                      />
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={savingQuickAdd || !quickAddTitle.trim()}
-                          onClick={() => void handleQuickAddColumnTask(col.id)}
-                          className="flex-1 rounded-full bg-[#4F81FF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#3B6DF0] disabled:opacity-40"
-                        >
-                          {savingQuickAdd
-                            ? tr(lang, 'กำลังบันทึก...', 'Saving...')
-                            : tr(lang, 'เพิ่มงาน', 'Add')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setQuickAddCol(null);
-                            setQuickAddTitle('');
-                          }}
-                          className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
+                          setNewBoardCatName('');
+                          setShowNewBoardCat(false);
+                        } else if (e.key === 'Escape') {
+                          setShowNewBoardCat(false);
+                          setNewBoardCatName('');
+                        }
+                      }}
+                      placeholder={tr(lang, 'ชื่อหมวดหมู่ใหม่...', 'New category...')}
+                      className="w-32 bg-transparent text-[11px] text-slate-900 focus:outline-none"
+                    />
                     <button
                       type="button"
                       onClick={() => {
-                        setQuickAddCol(col.id);
-                        setQuickAddTitle('');
+                        const clean = newBoardCatName.trim();
+                        if (clean) {
+                          setBoardCustomCategories((prev) =>
+                            prev.some((c) => c.toLowerCase() === clean.toLowerCase())
+                              ? prev
+                              : [clean, ...prev]
+                          );
+                        }
+                        setNewBoardCatName('');
+                        setShowNewBoardCat(false);
                       }}
-                      className="flex w-full items-center justify-center gap-1 rounded-xl py-1.5 text-[11.5px] font-medium text-slate-500 hover:bg-white hover:text-slate-900 transition"
+                      className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white"
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      {tr(lang, 'เพิ่มงานด่วน', 'Quick add')}
+                      {tr(lang, 'เพิ่ม', 'Add')}
                     </button>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowNewBoardCat(true)}
+                    className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-500"
+                  >
+                    <FolderPlus className="h-3 w-3" />
+                    {tr(lang, 'สร้างหมวดหมู่ใหม่', 'New Category')}
+                  </button>
+                ))}
+            </div>
+            <span className="text-[11px] text-slate-400">
+              {tr(lang, 'ลากการ์ดข้ามคอลัมน์เพื่อย้ายกลุ่มได้ทันที', 'Drag cards across columns to regroup')}
+            </span>
+          </div>
+
+          {(() => {
+            interface BoardColDef {
+              key: string;
+              label: string;
+              dotColor: string;
+              icon: React.FC<{ className?: string }>;
+              colTasks: Task[];
+              onDropTask: (dragged: Task) => Promise<void>;
+              quickAddPayload: (title: string) => Partial<CreateTaskInput>;
+            }
+
+            let columns: BoardColDef[] = [];
+            if (boardGroupBy === 'status') {
+              columns = statusColumns.map((col) => ({
+                key: `status:${col.id}`,
+                label: col.label,
+                dotColor: col.dotColor,
+                icon: col.icon,
+                colTasks: filteredTasks.filter((t) => t.status === col.id),
+                onDropTask: async (dragged) => {
+                  if (dragged.status !== col.id) {
+                    await onUpdateTask({ id: dragged.id, status: col.id });
+                  }
+                },
+                quickAddPayload: () => ({ status: col.id }),
+              }));
+            } else if (boardGroupBy === 'priority') {
+              const prioCols: Array<{ id: TaskPriority; dotColor: string }> = [
+                { id: 'critical', dotColor: 'text-rose-600' },
+                { id: 'high', dotColor: 'text-amber-600' },
+                { id: 'medium', dotColor: 'text-blue-600' },
+                { id: 'low', dotColor: 'text-slate-500' },
+              ];
+              columns = prioCols.map((p) => ({
+                key: `priority:${p.id}`,
+                label: priorityLabel(p.id, lang),
+                dotColor: p.dotColor,
+                icon: Circle,
+                colTasks: filteredTasks.filter((t) => t.priority === p.id),
+                onDropTask: async (dragged) => {
+                  if (dragged.priority !== p.id) {
+                    await onUpdateTask({ id: dragged.id, priority: p.id });
+                  }
+                },
+                quickAddPayload: () => ({ priority: p.id }),
+              }));
+            } else {
+              const catCols: BoardColDef[] = categoryOptions.map((cat) => {
+                const catLower = cat.toLowerCase();
+                return {
+                  key: `cat:${catLower}`,
+                  label: cat,
+                  dotColor: 'text-blue-700',
+                  icon: Tag,
+                  colTasks: filteredTasks.filter(
+                    (t) => (t.tags?.[0] ?? '').trim().toLowerCase() === catLower
+                  ),
+                  onDropTask: async (dragged) => {
+                    const currentPrimary = (dragged.tags?.[0] ?? '').trim().toLowerCase();
+                    if (currentPrimary === catLower) return;
+                    const rest = (dragged.tags ?? []).filter(
+                      (tag) => tag.trim().toLowerCase() !== catLower
+                    );
+                    await onUpdateTask({ id: dragged.id, tags: [cat, ...rest] });
+                  },
+                  quickAddPayload: () => ({ tags: [cat] }),
+                };
+              });
+              catCols.push({
+                key: 'cat:__uncategorized__',
+                label: tr(lang, 'ยังไม่ระบุหมวดหมู่', 'Uncategorized'),
+                dotColor: 'text-slate-500',
+                icon: Tag,
+                colTasks: filteredTasks.filter((t) => !(t.tags?.[0] ?? '').trim()),
+                onDropTask: async (dragged) => {
+                  if ((dragged.tags ?? []).length > 0) {
+                    await onUpdateTask({ id: dragged.id, tags: [] });
+                  }
+                },
+                quickAddPayload: () => ({ tags: [] }),
+              });
+              columns = catCols;
+            }
+
+            const gridColsCls =
+              boardGroupBy === 'status'
+                ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
+                : boardGroupBy === 'priority'
+                ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4'
+                : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
+
+            return (
+              <div className={`grid gap-3 ${gridColsCls}`}>
+                {columns.map((col) => {
+                  const Icon = col.icon;
+                  const isOver = dragOverBoardCol === col.key;
+                  return (
+                    <div
+                      key={col.key}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverBoardCol !== col.key) setDragOverBoardCol(col.key);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          setDragOverBoardCol((prev) => (prev === col.key ? null : prev));
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const taskId = e.dataTransfer.getData('text/plain') || draggingTaskId;
+                        setDragOverBoardCol(null);
+                        setDraggingTaskId(null);
+                        if (!taskId) return;
+                        const dragged = tasks.find((t) => t.id === taskId);
+                        if (dragged) {
+                          void col.onDropTask(dragged);
+                        }
+                      }}
+                      className={`flex min-h-[220px] flex-col rounded-2xl border p-2.5 backdrop-blur-xs transition ${
+                        isOver
+                          ? 'border-2 border-dashed border-[#4258E8] bg-[#E8EFFF]/90 shadow-inner'
+                          : 'border-white/85 bg-[#F2F5FE]/70'
+                      }`}
+                    >
+                      <div className="mb-3 flex items-center justify-between px-1">
+                        <div className={`flex items-center gap-1.5 text-xs font-bold ${col.dotColor}`}>
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{col.label}</span>
+                        </div>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600 shadow-xs">
+                          {col.colTasks.length}
+                        </span>
+                      </div>
+                      <div className="flex-1 space-y-2.5">
+                        {col.colTasks.length === 0 ? (
+                          <div
+                            className={`rounded-xl border border-dashed p-4 text-center text-xs transition ${
+                              isOver
+                                ? 'border-[#4258E8] bg-white/80 font-semibold text-[#4258E8]'
+                                : 'border-slate-300 bg-white/50 text-slate-400'
+                            }`}
+                          >
+                            {isOver
+                              ? tr(lang, `วางที่นี่ → ${col.label}`, `Drop here → ${col.label}`)
+                              : tr(lang, 'ลากการ์ดมาวางที่นี่ได้', 'Drag & drop tasks here')}
+                          </div>
+                        ) : (
+                          <>
+                            {col.colTasks.map(renderTaskCard)}
+                            {isOver && (
+                              <div className="rounded-xl border-2 border-dashed border-[#4258E8]/60 bg-white/70 p-2.5 text-center text-[11px] font-semibold text-[#4258E8]">
+                                {tr(lang, `วางเพื่อย้ายไป "${col.label}"`, `Drop to move to "${col.label}"`)}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {/* Quick Inline Add at bottom of Kanban column */}
+                      <div className="mt-2.5 pt-2 border-t border-slate-200/60">
+                        {quickAddCol === col.key ? (
+                          <div className="space-y-1.5">
+                            <input
+                              autoFocus
+                              value={quickAddTitle}
+                              onChange={(e) => setQuickAddTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void handleQuickAddBoardTask(col.quickAddPayload);
+                                } else if (e.key === 'Escape') {
+                                  setQuickAddCol(null);
+                                  setQuickAddTitle('');
+                                }
+                              }}
+                              placeholder={tr(lang, 'พิมพ์ชื่องานแล้วกด Enter...', 'Task title + Enter...')}
+                              className="w-full rounded-xl border border-[#111C22]/30 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={savingQuickAdd || !quickAddTitle.trim()}
+                                onClick={() => void handleQuickAddBoardTask(col.quickAddPayload)}
+                                className="flex-1 rounded-full bg-[#4F81FF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#3B6DF0] disabled:opacity-40"
+                              >
+                                {savingQuickAdd
+                                  ? tr(lang, 'กำลังบันทึก...', 'Saving...')
+                                  : tr(lang, 'เพิ่มงาน', 'Add')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setQuickAddCol(null);
+                                  setQuickAddTitle('');
+                                }}
+                                className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuickAddCol(col.key);
+                              setQuickAddTitle('');
+                            }}
+                            className="flex w-full items-center justify-center gap-1 rounded-xl py-1.5 text-[11.5px] font-medium text-slate-500 hover:bg-white hover:text-slate-900 transition"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            {tr(lang, 'เพิ่มงานด่วน', 'Quick add')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             );
-          })}
+          })()}
         </div>
       ) : viewMode === 'table' ? (
         <TaskTableView
@@ -1852,20 +2166,35 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           onUpdateTask={onUpdateTask}
           onDuplicateTask={onDuplicateTask}
           onDeleteTask={onDeleteTask}
-          onCreateTaskInPhase={async (phase, title) => {
+          onQuickCreateTask={async (payload) => {
             await onCreateTask({
               projectId,
-              title,
-              phase,
+              title: payload.title,
+              phase:
+                payload.phase !== undefined
+                  ? payload.phase
+                  : phaseFilter !== 'all'
+                  ? phaseFilter
+                  : currentPhase,
               status:
-                statusFilter !== 'all' && statusFilter !== 'overdue'
+                payload.status ??
+                (statusFilter !== 'all' && statusFilter !== 'overdue'
                   ? statusFilter
-                  : 'todo',
-              priority: priorityFilter !== 'all' ? priorityFilter : 'medium',
+                  : 'todo'),
+              priority:
+                payload.priority ?? (priorityFilter !== 'all' ? priorityFilter : 'medium'),
               owner:
-                ownerFilter !== 'all' && ownerFilter !== '__unassigned__'
+                payload.owner !== undefined
+                  ? payload.owner
+                  : ownerFilter !== 'all' && ownerFilter !== '__unassigned__'
                   ? ownerFilter
                   : '',
+              tags:
+                payload.tags !== undefined
+                  ? payload.tags
+                  : categoryFilter !== 'all' && categoryFilter !== '__uncategorized__'
+                  ? [categoryFilter]
+                  : [],
             });
           }}
         />
@@ -2450,18 +2779,47 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   </div>
                 </div>
 
-                {/* Tags */}
-                <div className="grid grid-cols-12 items-center gap-2 py-2.5">
-                  <label className="col-span-4 text-[11.5px] font-medium text-slate-400">
-                    {tr(lang, 'แท็ก (Tags)', 'Tags')}
+                {/* Category / Tags */}
+                <div className="grid grid-cols-12 items-start gap-2 py-2.5">
+                  <label className="col-span-4 pt-1.5 text-[11.5px] font-medium text-slate-400 inline-flex items-center gap-1">
+                    <Tag className="h-3.5 w-3.5" />
+                    {tr(lang, 'หมวดหมู่ / แท็ก', 'Category / Tags')}
                   </label>
-                  <div className="col-span-8">
+                  <div className="col-span-8 space-y-1.5">
                     <input
                       value={editForm.tags}
                       onChange={(e) => setEditForm({ ...editForm, tags: e.target.value })}
-                      placeholder={tr(lang, 'เช่น สำคัญ, ส่งมอบ (คั่นด้วยจุลภาค)', 'e.g. Priority, Delivery')}
-                      className="w-full rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-xs text-slate-900 hover:border-slate-200 hover:bg-white focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                      placeholder={tr(lang, 'เช่น เอกสาร/TOR, ส่งมอบ (คั่นด้วยจุลภาค)', 'e.g. Documentation, Delivery')}
+                      className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                     />
+                    <div className="flex flex-wrap gap-1">
+                      {suggestedCategories.slice(0, 6).map((cat) => {
+                        const selected = editForm.tags
+                          .split(',')
+                          .map((s) => s.trim().toLowerCase())
+                          .includes(cat.toLowerCase());
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() =>
+                              setEditForm((prev) => ({
+                                ...prev,
+                                tags: toggleTagInCsv(prev.tags, cat),
+                              }))
+                            }
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-medium transition ${
+                              selected
+                                ? 'border-slate-900 bg-slate-900 text-white'
+                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-400 hover:bg-white'
+                            }`}
+                          >
+                            {selected ? '✓ ' : '+ '}
+                            {cat}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 

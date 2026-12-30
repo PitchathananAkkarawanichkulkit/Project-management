@@ -14,7 +14,9 @@ import {
   Diamond,
   Edit2,
   Flame,
+  FolderPlus,
   GripVertical,
+  Layers,
   ListChecks,
   Lock,
   MessageSquare,
@@ -22,6 +24,7 @@ import {
   Plus,
   ShieldCheck,
   Square,
+  Tag,
   Timer,
   Trash2,
   UserCheck,
@@ -88,8 +91,37 @@ function toIsoDate(d: Date): string {
 }
 
 // ============================================================
-// 1. GROUPED LIST VIEW (Collapsible Sections + 1-Click Complete + Inline Add + DnD)
+// 1. GROUPED LIST VIEW (Multi-Mode Group By + Collapsible Sections + 1-Click Complete + Inline Add + DnD)
 // ============================================================
+export type TaskGroupByMode =
+  | 'phase'
+  | 'category'
+  | 'status'
+  | 'owner'
+  | 'priority'
+  | 'none';
+
+const GROUP_BY_STORAGE_KEY = 'pm_tasks_group_by_v1';
+
+function loadSavedGroupBy(): TaskGroupByMode {
+  try {
+    const saved = window.localStorage.getItem(GROUP_BY_STORAGE_KEY);
+    if (
+      saved === 'phase' ||
+      saved === 'category' ||
+      saved === 'status' ||
+      saved === 'owner' ||
+      saved === 'priority' ||
+      saved === 'none'
+    ) {
+      return saved;
+    }
+  } catch {
+    // ignore
+  }
+  return 'phase';
+}
+
 interface TaskTableViewProps {
   lang: AppLanguage;
   phases: PhaseDefinition[];
@@ -98,6 +130,14 @@ interface TaskTableViewProps {
   highlightedTaskId?: string | null;
   onEditTask: (task: Task) => void;
   onCreateTaskInPhase?: (phase: ProjectPhase, title: string) => Promise<void>;
+  onQuickCreateTask?: (payload: {
+    title: string;
+    phase?: ProjectPhase;
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    owner?: string;
+    tags?: string[];
+  }) => Promise<void>;
   onOpenManagePhases?: () => void;
   onUpdateTask: (input: UpdateTaskInput) => Promise<void>;
   onDuplicateTask?: (taskId: string) => Promise<void>;
@@ -131,12 +171,25 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   highlightedTaskId,
   onEditTask,
   onCreateTaskInPhase,
+  onQuickCreateTask,
   onOpenManagePhases,
   onUpdateTask,
   onDuplicateTask,
   onDeleteTask,
 }) => {
-  const [groupBySection, setGroupBySection] = useState(true);
+  const [groupBy, setGroupBy] = useState<TaskGroupByMode>(loadSavedGroupBy);
+  const handleChangeGroupBy = (mode: TaskGroupByMode) => {
+    setGroupBy(mode);
+    setCollapsedSections({});
+    try {
+      window.localStorage.setItem(GROUP_BY_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  };
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [showNewCategoryInput, setShowNewCategoryInput] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('manual');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
@@ -144,7 +197,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   const [inlineDrafts, setInlineDrafts] = useState<Record<string, string>>({});
   const [savingSection, setSavingSection] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dragOverPhase, setDragOverPhase] = useState<ProjectPhase | null>(null);
+  const [dragOverGroupKey, setDragOverGroupKey] = useState<string | null>(null);
   const [dragOverTaskId, setDragOverTaskId] = useState<string | null>(null);
 
   // Inline Title / Owner editing
@@ -157,10 +210,12 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [bulkOwner, setBulkOwner] = useState('');
+  const [bulkCategory, setBulkCategory] = useState('');
   const [runningBulk, setRunningBulk] = useState(false);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const totalCols = (groupBySection ? 8 : 9) + customFields.length;
+  const showPhaseColumn = groupBy !== 'phase';
+  const totalCols = (showPhaseColumn ? 9 : 8) + customFields.length;
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -270,6 +325,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
       }
       setSelectedIds([]);
       setBulkOwner('');
+      setBulkCategory('');
     } finally {
       setRunningBulk(false);
     }
@@ -298,16 +354,275 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
     await onUpdateTask({ id: task.id, subtasks: nextSubs });
   };
 
-  const handleInlineAdd = async (phaseId: ProjectPhase) => {
-    const title = (inlineDrafts[phaseId] ?? '').trim();
-    if (!title || !onCreateTaskInPhase || savingSection) return;
-    setSavingSection(phaseId);
+  const handleInlineAddInGroup = async (
+    groupKey: string,
+    createPayload: (title: string) => {
+      title: string;
+      phase?: ProjectPhase;
+      status?: TaskStatus;
+      priority?: TaskPriority;
+      owner?: string;
+      tags?: string[];
+    }
+  ) => {
+    const title = (inlineDrafts[groupKey] ?? '').trim();
+    if (!title || savingSection) return;
+    setSavingSection(groupKey);
     try {
-      await onCreateTaskInPhase(phaseId, title);
-      setInlineDrafts((prev) => ({ ...prev, [phaseId]: '' }));
+      const payload = createPayload(title);
+      if (onQuickCreateTask) {
+        await onQuickCreateTask(payload);
+      } else if (onCreateTaskInPhase) {
+        await onCreateTaskInPhase(payload.phase ?? '', title);
+      }
+      setInlineDrafts((prev) => ({ ...prev, [groupKey]: '' }));
     } finally {
       setSavingSection(null);
     }
+  };
+
+  interface TableGroupSection {
+    key: string;
+    label: string;
+    shortLabel: string;
+    dotClass?: string;
+    isTagGroup?: boolean;
+    tasks: Task[];
+    onDropTask: (task: Task) => Promise<void>;
+    createPayload: (title: string) => {
+      title: string;
+      phase?: ProjectPhase;
+      status?: TaskStatus;
+      priority?: TaskPriority;
+      owner?: string;
+      tags?: string[];
+    };
+    showDefinePhasesCta?: boolean;
+  }
+
+  const groupSections = useMemo<TableGroupSection[]>(() => {
+    if (groupBy === 'none') return [];
+
+    if (groupBy === 'phase') {
+      const sections: TableGroupSection[] = phases.map((phase) => ({
+        key: `phase:${phase.id}`,
+        label: phase.label,
+        shortLabel: phase.shortLabel,
+        dotClass: 'bg-[var(--theme-sidebar)]',
+        tasks: sortTaskList(tasks.filter((t) => t.phase === phase.id)),
+        onDropTask: async (dragged) => {
+          if (dragged.phase !== phase.id) {
+            await onUpdateTask({ id: dragged.id, phase: phase.id });
+          }
+        },
+        createPayload: (title) => ({ title, phase: phase.id }),
+      }));
+
+      const knownIds = new Set(phases.map((p) => p.id));
+      const unassignedTasks = sortTaskList(
+        tasks.filter((t) => !t.phase || !knownIds.has(t.phase))
+      );
+      if (unassignedTasks.length > 0 || phases.length === 0) {
+        sections.push({
+          key: 'phase:__unassigned__',
+          label:
+            phases.length === 0
+              ? tr(lang, 'รายการงานทั้งหมด (ยังไม่ได้กำหนดเฟส)', 'All Tasks (No Phases Defined)')
+              : tr(lang, 'ยังไม่ระบุเฟส (Unassigned)', 'Unassigned Phase'),
+          shortLabel: tr(lang, 'ทั่วไป', 'General'),
+          dotClass: 'bg-slate-400',
+          tasks: unassignedTasks,
+          onDropTask: async (dragged) => {
+            if (dragged.phase !== '') {
+              await onUpdateTask({ id: dragged.id, phase: '' });
+            }
+          },
+          createPayload: (title) => ({ title, phase: '' }),
+          showDefinePhasesCta: phases.length === 0 && Boolean(onOpenManagePhases),
+        });
+      }
+      return sections;
+    }
+
+    if (groupBy === 'category') {
+      const categoryOrder: string[] = [];
+      const seen = new Set<string>();
+      for (const c of customCategories) {
+        const clean = c.trim();
+        if (clean && !seen.has(clean.toLowerCase())) {
+          seen.add(clean.toLowerCase());
+          categoryOrder.push(clean);
+        }
+      }
+      for (const t of tasks) {
+        const primary = (t.tags?.[0] ?? '').trim();
+        if (primary && !seen.has(primary.toLowerCase())) {
+          seen.add(primary.toLowerCase());
+          categoryOrder.push(primary);
+        }
+      }
+
+      const sections: TableGroupSection[] = categoryOrder.map((cat) => {
+        const catLower = cat.toLowerCase();
+        return {
+          key: `cat:${catLower}`,
+          label: cat,
+          shortLabel: cat,
+          isTagGroup: true,
+          tasks: sortTaskList(
+            tasks.filter((t) => (t.tags?.[0] ?? '').trim().toLowerCase() === catLower)
+          ),
+          onDropTask: async (dragged) => {
+            const currentPrimary = (dragged.tags?.[0] ?? '').trim().toLowerCase();
+            if (currentPrimary === catLower) return;
+            const remaining = (dragged.tags ?? []).filter(
+              (tag) => tag.trim().toLowerCase() !== catLower
+            );
+            await onUpdateTask({ id: dragged.id, tags: [cat, ...remaining] });
+          },
+          createPayload: (title) => ({ title, tags: [cat] }),
+        };
+      });
+
+      const uncategorized = sortTaskList(
+        tasks.filter((t) => !(t.tags?.[0] ?? '').trim())
+      );
+      if (uncategorized.length > 0 || sections.length === 0) {
+        sections.push({
+          key: 'cat:__uncategorized__',
+          label: tr(lang, 'ยังไม่ระบุหมวดหมู่ (Uncategorized)', 'Uncategorized'),
+          shortLabel: tr(lang, 'ไม่ระบุหมวดหมู่', 'Uncategorized'),
+          dotClass: 'bg-slate-400',
+          tasks: uncategorized,
+          onDropTask: async (dragged) => {
+            if ((dragged.tags ?? []).length > 0) {
+              await onUpdateTask({ id: dragged.id, tags: [] });
+            }
+          },
+          createPayload: (title) => ({ title, tags: [] }),
+        });
+      }
+      return sections;
+    }
+
+    if (groupBy === 'status') {
+      const statuses: Array<{ id: TaskStatus; dot: string }> = [
+        { id: 'in_progress', dot: 'bg-blue-600' },
+        { id: 'todo', dot: 'bg-slate-400' },
+        { id: 'pending', dot: 'bg-amber-400' },
+        { id: 'hold', dot: 'bg-rose-600' },
+        { id: 'done', dot: 'bg-emerald-500' },
+      ];
+      return statuses.map((s) => ({
+        key: `status:${s.id}`,
+        label: statusLabel(s.id, lang),
+        shortLabel: statusLabel(s.id, lang),
+        dotClass: s.dot,
+        tasks: sortTaskList(tasks.filter((t) => t.status === s.id)),
+        onDropTask: async (dragged) => {
+          if (dragged.status !== s.id) {
+            await onUpdateTask({ id: dragged.id, status: s.id });
+          }
+        },
+        createPayload: (title) => ({ title, status: s.id }),
+      }));
+    }
+
+    if (groupBy === 'priority') {
+      const priorities: Array<{ id: TaskPriority; dot: string }> = [
+        { id: 'critical', dot: 'bg-rose-600' },
+        { id: 'high', dot: 'bg-amber-500' },
+        { id: 'medium', dot: 'bg-blue-500' },
+        { id: 'low', dot: 'bg-slate-400' },
+      ];
+      return priorities.map((p) => ({
+        key: `priority:${p.id}`,
+        label: priorityLabel(p.id, lang),
+        shortLabel: priorityLabel(p.id, lang),
+        dotClass: p.dot,
+        tasks: sortTaskList(tasks.filter((t) => t.priority === p.id)),
+        onDropTask: async (dragged) => {
+          if (dragged.priority !== p.id) {
+            await onUpdateTask({ id: dragged.id, priority: p.id });
+          }
+        },
+        createPayload: (title) => ({ title, priority: p.id }),
+      }));
+    }
+
+    // groupBy === 'owner'
+    const ownerList: string[] = [];
+    const seenOwners = new Set<string>();
+    for (const t of tasks) {
+      const name = (t.owner || t.assignee || '').trim();
+      if (name && !seenOwners.has(name.toLowerCase())) {
+        seenOwners.add(name.toLowerCase());
+        ownerList.push(name);
+      }
+    }
+    ownerList.sort((a, b) => a.localeCompare(b));
+
+    const sections: TableGroupSection[] = ownerList.map((ownerName) => {
+      const lower = ownerName.toLowerCase();
+      return {
+        key: `owner:${lower}`,
+        label: ownerName,
+        shortLabel: ownerName,
+        dotClass: 'bg-violet-500',
+        tasks: sortTaskList(
+          tasks.filter((t) => (t.owner || t.assignee || '').trim().toLowerCase() === lower)
+        ),
+        onDropTask: async (dragged) => {
+          if (dragged.owner.trim().toLowerCase() !== lower) {
+            await onUpdateTask({ id: dragged.id, owner: ownerName });
+          }
+        },
+        createPayload: (title) => ({ title, owner: ownerName }),
+      };
+    });
+
+    const unassignedOwners = sortTaskList(
+      tasks.filter((t) => !(t.owner || t.assignee || '').trim())
+    );
+    if (unassignedOwners.length > 0 || sections.length === 0) {
+      sections.push({
+        key: 'owner:__unassigned__',
+        label: tr(lang, 'ยังไม่ระบุผู้รับผิดชอบ (Unassigned)', 'Unassigned'),
+        shortLabel: tr(lang, 'ไม่ระบุผู้รับผิดชอบ', 'Unassigned'),
+        dotClass: 'bg-slate-400',
+        tasks: unassignedOwners,
+        onDropTask: async (dragged) => {
+          if (dragged.owner || dragged.assignee) {
+            await onUpdateTask({ id: dragged.id, owner: '', assignee: '' });
+          }
+        },
+        createPayload: (title) => ({ title, owner: '' }),
+      });
+    }
+    return sections;
+  }, [groupBy, phases, tasks, customCategories, sortKey, sortDir, lang]);
+
+  const allGroupsCollapsed =
+    groupSections.length > 0 && groupSections.every((g) => Boolean(collapsedSections[g.key]));
+
+  const handleToggleCollapseAll = () => {
+    if (allGroupsCollapsed) {
+      setCollapsedSections({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const g of groupSections) next[g.key] = true;
+      setCollapsedSections(next);
+    }
+  };
+
+  const handleAddCustomCategory = () => {
+    const clean = newCategoryName.trim();
+    if (!clean) return;
+    setCustomCategories((prev) =>
+      prev.some((c) => c.toLowerCase() === clean.toLowerCase()) ? prev : [clean, ...prev]
+    );
+    setNewCategoryName('');
+    setShowNewCategoryInput(false);
   };
 
   const ThBtn: React.FC<{ label: string; col: SortKey; className?: string }> = ({
@@ -382,13 +697,13 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
             e.stopPropagation();
             const dId = e.dataTransfer.getData('text/plain') || draggingId;
             setDragOverTaskId(null);
-            setDragOverPhase(null);
+            setDragOverGroupKey(null);
             setDraggingId(null);
             if (dId) void handleReorderDropOnRow(dId, task);
           }}
           onDragEnd={() => {
             setDraggingId(null);
-            setDragOverPhase(null);
+            setDragOverGroupKey(null);
             setDragOverTaskId(null);
           }}
           className={`group transition ${
@@ -576,9 +891,13 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                         )}
                       </span>
                     )}
-                    {task.tags.slice(0, 2).map((tag) => (
-                      <span key={tag} className="text-[10px] font-medium text-slate-400">
-                        #{tag}
+                    {task.tags.slice(0, 3).map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                      >
+                        <Tag className="h-2.5 w-2.5 text-slate-400" />
+                        {tag}
                       </span>
                     ))}
                   </div>
@@ -597,7 +916,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
           </td>
 
           {/* Phase inline select */}
-          {!groupBySection && (
+          {showPhaseColumn && (
             <td className="px-3 py-2 align-middle">
               <select
                 value={task.phase}
@@ -831,7 +1150,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
         {isExpanded &&
           subs.map((st) => (
             <tr key={st.id} className="bg-slate-50/70">
-              <td colSpan={groupBySection ? 4 : 5} className="py-1.5 pl-16 pr-3">
+              <td colSpan={showPhaseColumn ? 5 : 4} className="py-1.5 pl-16 pr-3">
                 <button
                   type="button"
                   onClick={() => void handleToggleSubtask(task, st.id)}
@@ -855,7 +1174,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                   </span>
                 </button>
               </td>
-              <td colSpan={Math.max(1, totalCols - (groupBySection ? 4 : 5))} className="px-3 py-1.5">
+              <td colSpan={Math.max(1, totalCols - (showPhaseColumn ? 5 : 4))} className="px-3 py-1.5">
                 {st.owner && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
                     <UserCheck className="h-2.5 w-2.5" />
@@ -871,31 +1190,86 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
 
   return (
     <div className="soft-card relative overflow-hidden">
-      {/* List Mode Switcher Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EEF8] bg-slate-50 px-4 py-2 text-xs">
+      {/* Multi-Mode Group By Toolbar Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-4 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setGroupBySection(true)}
-            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-              groupBySection
-                ? 'theme-btn-primary'
-                : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-400'
-            }`}
-          >
-            {tr(lang, 'จัดกลุ่มตามเฟส (Sections)', 'Group by Section')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setGroupBySection(false)}
-            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-              !groupBySection
-                ? 'theme-btn-primary'
-                : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-400'
-            }`}
-          >
-            {tr(lang, 'ตารางรวมทั้งหมด (Flat List)', 'Flat Table')}
-          </button>
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-0.5">
+            <Layers className="h-3.5 w-3.5 text-slate-400" />
+            {tr(lang, 'จัดกลุ่มตาม:', 'Group by:')}
+          </span>
+          {(
+            [
+              { id: 'phase', label: tr(lang, 'เฟส', 'Phase') },
+              { id: 'category', label: tr(lang, 'หมวดหมู่', 'Category') },
+              { id: 'status', label: tr(lang, 'สถานะ', 'Status') },
+              { id: 'owner', label: tr(lang, 'ผู้รับผิดชอบ', 'Owner') },
+              { id: 'priority', label: tr(lang, 'ความสำคัญ', 'Priority') },
+              { id: 'none', label: tr(lang, 'ไม่จัดกลุ่ม', 'None') },
+            ] as Array<{ id: TaskGroupByMode; label: string }>
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleChangeGroupBy(opt.id)}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition ${
+                groupBy === opt.id
+                  ? 'theme-btn-primary shadow-2xs'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+
+          {groupBy === 'category' && (
+            showNewCategoryInput ? (
+              <div className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5">
+                <input
+                  autoFocus
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCustomCategory();
+                    } else if (e.key === 'Escape') {
+                      setShowNewCategoryInput(false);
+                      setNewCategoryName('');
+                    }
+                  }}
+                  placeholder={tr(lang, 'ชื่อหมวดหมู่ใหม่...', 'New category name...')}
+                  className="w-32 bg-transparent text-[11px] text-slate-900 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomCategory}
+                  className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-slate-700"
+                >
+                  {tr(lang, 'เพิ่ม', 'Add')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNewCategoryInput(false);
+                    setNewCategoryName('');
+                  }}
+                  className="text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowNewCategoryInput(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-500 hover:text-slate-900 transition"
+              >
+                <FolderPlus className="h-3 w-3" />
+                {tr(lang, 'สร้างหมวดหมู่ใหม่', 'New Category')}
+              </button>
+            )
+          )}
+
           {sortKey !== 'manual' && (
             <button
               type="button"
@@ -903,19 +1277,33 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 setSortKey('manual');
                 setSortDir('asc');
               }}
-              className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-slate-500 hover:text-[var(--theme-sidebar)]"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-slate-500 hover:text-[var(--theme-sidebar)]"
             >
               {tr(lang, 'กลับลำดับลากเอง', 'Manual Order')}
             </button>
           )}
         </div>
-        <span className="text-[11px] text-slate-400">
-          {tr(
-            lang,
-            'คลิกชื่องาน/Owner เพื่อแก้ทันที · ลากสลับแถวหรือข้ามเฟสได้ · ติ๊กเลือกหลายงานได้ (Shift+Click)',
-            'Click title/Owner to edit inline · Drag to reorder · Shift+Click for bulk actions'
+
+        <div className="flex items-center gap-2">
+          {groupBy !== 'none' && groupSections.length > 0 && (
+            <button
+              type="button"
+              onClick={handleToggleCollapseAll}
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-slate-300 hover:text-slate-900 transition whitespace-nowrap"
+            >
+              {allGroupsCollapsed
+                ? tr(lang, 'กางทุกกลุ่ม', 'Expand All')
+                : tr(lang, 'ย่อทุกกลุ่ม', 'Collapse All')}
+            </button>
           )}
-        </span>
+          <span className="hidden xl:inline text-[11px] text-slate-400">
+            {tr(
+              lang,
+              'ลากงานข้ามกลุ่มได้ · คลิกชื่องานเพื่อแก้ทันที',
+              'Drag tasks across groups · Click title to edit inline'
+            )}
+          </span>
+        </div>
       </div>
 
       <div className="overflow-x-auto">
@@ -938,7 +1326,7 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 col="title"
                 className="min-w-[290px]"
               />
-              {!groupBySection && <ThBtn label={tr(lang, 'เฟส', 'Section')} col="phase" />}
+              {showPhaseColumn && <ThBtn label={tr(lang, 'เฟส', 'Section')} col="phase" />}
               <ThBtn label={tr(lang, 'สถานะ', 'Status')} col="status" />
               <ThBtn label={tr(lang, 'ความสำคัญ', 'Priority')} col="priority" />
               <ThBtn label={tr(lang, 'Owner / ผู้รับผิดชอบ', 'Assignee')} col="owner" />
@@ -959,72 +1347,123 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
             </tr>
           </thead>
 
-          {groupBySection ? (
+          {groupBy !== 'none' ? (
             <tbody>
-              {phases.map((phase) => {
-                const sectionTasks = sortTaskList(tasks.filter((t) => t.phase === phase.id));
+              {groupSections.map((group) => {
+                const sectionTasks = group.tasks;
                 const doneCount = sectionTasks.filter((t) => t.status === 'done').length;
-                const isCollapsed = Boolean(collapsedSections[phase.id]);
-                const isOver = dragOverPhase === phase.id;
-                const draft = inlineDrafts[phase.id] ?? '';
+                const pct =
+                  sectionTasks.length === 0
+                    ? 0
+                    : Math.round((doneCount / sectionTasks.length) * 100);
+                const isCollapsed = Boolean(collapsedSections[group.key]);
+                const isOver = dragOverGroupKey === group.key;
+                const draft = inlineDrafts[group.key] ?? '';
+                const canInlineAdd = Boolean(onQuickCreateTask || onCreateTaskInPhase);
 
                 return (
-                  <React.Fragment key={phase.id}>
-                    {/* Collapsible Section Header */}
+                  <React.Fragment key={group.key}>
+                    {/* Collapsible Group Header */}
                     <tr
                       onDragOver={(e) => {
                         e.preventDefault();
                         e.dataTransfer.dropEffect = 'move';
-                        if (dragOverPhase !== phase.id) setDragOverPhase(phase.id);
+                        if (dragOverGroupKey !== group.key) setDragOverGroupKey(group.key);
                       }}
                       onDragLeave={(e) => {
                         if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                          setDragOverPhase((prev) => (prev === phase.id ? null : prev));
+                          setDragOverGroupKey((prev) => (prev === group.key ? null : prev));
                         }
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
                         const taskId = e.dataTransfer.getData('text/plain') || draggingId;
-                        setDragOverPhase(null);
+                        setDragOverGroupKey(null);
                         setDraggingId(null);
                         if (!taskId) return;
                         const dragged = tasks.find((t) => t.id === taskId);
-                        if (dragged && dragged.phase !== phase.id) {
-                          void onUpdateTask({ id: taskId, phase: phase.id });
+                        if (dragged) {
+                          void group.onDropTask(dragged);
                         }
                       }}
                       className={`border-y border-slate-200 transition ${
-                        isOver ? 'bg-[var(--theme-panel)] ring-2 ring-inset ring-[var(--theme-sidebar)]' : 'bg-[#F8F7FC]'
+                        isOver
+                          ? 'bg-[var(--theme-panel)] ring-2 ring-inset ring-[var(--theme-sidebar)]'
+                          : 'bg-slate-50/90'
                       }`}
                     >
                       <td colSpan={totalCols} className="px-3 py-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCollapsedSections((prev) => ({
-                                ...prev,
-                                [phase.id]: !prev[phase.id],
-                              }))
-                            }
-                            className="inline-flex items-center gap-2 text-left text-xs font-bold text-slate-900 hover:text-[var(--theme-sidebar)]"
-                          >
-                            {isCollapsed ? (
-                              <ChevronRight className="h-4 w-4 text-slate-400" />
-                            ) : (
-                              <ChevronDown className="h-4 w-4 text-slate-400" />
-                            )}
-                            <span>{phase.label}</span>
-                            <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-500 border border-slate-200">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCollapsedSections((prev) => ({
+                                  ...prev,
+                                  [group.key]: !prev[group.key],
+                                }))
+                              }
+                              className="inline-flex items-center gap-2 text-left text-xs font-bold text-slate-900 hover:text-[var(--theme-sidebar)]"
+                            >
+                              {isCollapsed ? (
+                                <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+                              )}
+                              {group.isTagGroup ? (
+                                <Tag className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                              ) : (
+                                <span
+                                  className={`h-2.5 w-2.5 rounded-full shrink-0 ${
+                                    group.dotClass ?? 'bg-slate-400'
+                                  }`}
+                                />
+                              )}
+                              <span>{group.label}</span>
+                            </button>
+
+                            <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 border border-slate-200 tabular-nums">
                               {doneCount}/{sectionTasks.length}
                             </span>
-                          </button>
 
-                          {isOver && (
-                            <span className="text-[11px] font-bold text-[var(--theme-sidebar)]">
-                              {tr(lang, `วางที่นี่เพื่อย้ายเข้า "${phase.shortLabel}"`, `Drop to move to "${phase.shortLabel}"`)}
-                            </span>
-                          )}
+                            {sectionTasks.length > 0 && (
+                              <div className="hidden sm:flex items-center gap-1.5">
+                                <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200/80">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${
+                                      pct === 100 ? 'bg-emerald-500' : 'bg-[var(--theme-accent)]'
+                                    }`}
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                                <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
+                                  {pct}%
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {isOver && (
+                              <span className="text-[11px] font-bold text-[var(--theme-sidebar)]">
+                                {tr(
+                                  lang,
+                                  `วางที่นี่เพื่อย้ายเข้า "${group.shortLabel}"`,
+                                  `Drop to move to "${group.shortLabel}"`
+                                )}
+                              </span>
+                            )}
+                            {group.showDefinePhasesCta && onOpenManagePhases && (
+                              <button
+                                type="button"
+                                onClick={onOpenManagePhases}
+                                className="theme-btn-primary inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold"
+                              >
+                                <Plus className="h-3 w-3" />
+                                {tr(lang, 'กำหนดเฟสเอง', 'Define Phases')}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -1033,39 +1472,41 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                       <>
                         {sectionTasks.map(renderTaskRow)}
                         {/* Rapid-Fire Inline "+ Add task..." Row */}
-                        {onCreateTaskInPhase && (
-                          <tr className="border-b border-slate-200 bg-white hover:bg-slate-50/70">
+                        {canInlineAdd && (
+                          <tr className="border-b border-slate-200/80 bg-white hover:bg-slate-50/70">
                             <td colSpan={totalCols} className="px-3 py-1.5 pl-12">
                               <div className="flex items-center gap-2">
                                 <Plus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                 <input
                                   value={draft}
-                                  disabled={savingSection === phase.id}
+                                  disabled={savingSection === group.key}
                                   onChange={(e) =>
                                     setInlineDrafts((prev) => ({
                                       ...prev,
-                                      [phase.id]: e.target.value,
+                                      [group.key]: e.target.value,
                                     }))
                                   }
                                   onKeyDown={(e) => {
                                     if (e.key === 'Enter') {
                                       e.preventDefault();
-                                      void handleInlineAdd(phase.id);
+                                      void handleInlineAddInGroup(group.key, group.createPayload);
                                     }
                                   }}
                                   placeholder={tr(
                                     lang,
-                                    `เพิ่มงานใน "${phase.shortLabel}" แล้วกด Enter...`,
-                                    `Add task to "${phase.shortLabel}" + Enter...`
+                                    `เพิ่มงานใน "${group.shortLabel}" แล้วกด Enter...`,
+                                    `Add task to "${group.shortLabel}" + Enter...`
                                   )}
                                   className="w-full max-w-md bg-transparent py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
                                 />
                                 {draft.trim() && (
                                   <button
                                     type="button"
-                                    disabled={savingSection === phase.id}
-                                    onClick={() => void handleInlineAdd(phase.id)}
-                                    className="theme-btn-primary rounded-full px-3 py-1 text-[10.5px] font-semibold"
+                                    disabled={savingSection === group.key}
+                                    onClick={() =>
+                                      void handleInlineAddInGroup(group.key, group.createPayload)
+                                    }
+                                    className="theme-btn-primary rounded-md px-3 py-1 text-[10.5px] font-semibold"
                                   >
                                     {tr(lang, 'เพิ่ม', 'Add')}
                                   </button>
@@ -1078,8 +1519,11 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                         {customFields.some((cf) => cf.type === 'number') &&
                           sectionTasks.length > 0 && (
                             <tr className="bg-slate-50/70 border-b border-slate-200 text-[10.5px] font-bold text-slate-500">
-                              <td colSpan={7} className="px-3 py-1.5 text-right">
-                                {tr(lang, 'สรุปยอดในเฟสนี้:', 'Section Sum:')}
+                              <td
+                                colSpan={showPhaseColumn ? 8 : 7}
+                                className="px-3 py-1.5 text-right"
+                              >
+                                {tr(lang, 'สรุปยอดในกลุ่มนี้:', 'Group Sum:')}
                               </td>
                               {customFields.map((cf) => {
                                 if (cf.type !== 'number') {
@@ -1107,139 +1551,6 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                   </React.Fragment>
                 );
               })}
-
-              {/* Unassigned / General Tasks Section (shown when tasks have no matching custom phase or when 0 phases defined) */}
-              {(() => {
-                const knownIds = new Set(phases.map((p) => p.id));
-                const unassignedTasks = sortTaskList(
-                  tasks.filter((t) => !t.phase || !knownIds.has(t.phase))
-                );
-                if (unassignedTasks.length === 0 && phases.length > 0) return null;
-                const doneCount = unassignedTasks.filter((t) => t.status === 'done').length;
-                const isCollapsed = Boolean(collapsedSections['__unassigned__']);
-                const isOver = dragOverPhase === '';
-                const draft = inlineDrafts[''] ?? '';
-
-                return (
-                  <React.Fragment>
-                    <tr
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        if (dragOverPhase !== '') setDragOverPhase('');
-                      }}
-                      onDragLeave={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                          setDragOverPhase((prev) => (prev === '' ? null : prev));
-                        }
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const taskId = e.dataTransfer.getData('text/plain') || draggingId;
-                        setDragOverPhase(null);
-                        setDraggingId(null);
-                        if (!taskId) return;
-                        const dragged = tasks.find((t) => t.id === taskId);
-                        if (dragged && dragged.phase !== '') {
-                          void onUpdateTask({ id: taskId, phase: '' });
-                        }
-                      }}
-                      className={`border-y border-slate-200 transition ${
-                        isOver
-                          ? 'bg-[var(--theme-panel)] ring-2 ring-inset ring-[var(--theme-sidebar)]'
-                          : 'bg-[#F8F7FC]'
-                      }`}
-                    >
-                      <td colSpan={totalCols} className="px-3 py-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCollapsedSections((prev) => ({
-                                ...prev,
-                                __unassigned__: !prev.__unassigned__,
-                              }))
-                            }
-                            className="inline-flex items-center gap-2 text-left text-xs font-bold text-slate-900 hover:text-[var(--theme-sidebar)]"
-                          >
-                            {isCollapsed ? (
-                              <ChevronRight className="h-4 w-4 text-slate-400" />
-                            ) : (
-                              <ChevronDown className="h-4 w-4 text-slate-400" />
-                            )}
-                            <span>
-                              {phases.length === 0
-                                ? tr(lang, 'รายการงานทั้งหมด (ยังไม่ได้กำหนดเฟส)', 'All Tasks (No Phases Defined)')
-                                : tr(lang, 'ยังไม่ระบุเฟส (Unassigned)', 'Unassigned Phase')}
-                            </span>
-                            <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-500 border border-slate-200">
-                              {doneCount}/{unassignedTasks.length}
-                            </span>
-                          </button>
-
-                          {phases.length === 0 && onOpenManagePhases && (
-                            <button
-                              type="button"
-                              onClick={onOpenManagePhases}
-                              className="theme-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold"
-                            >
-                              <Plus className="h-3 w-3" />
-                              {tr(lang, 'กำหนดเฟสเอง', 'Define Phases')}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-
-                    {!isCollapsed && (
-                      <>
-                        {unassignedTasks.map(renderTaskRow)}
-                        {onCreateTaskInPhase && (
-                          <tr className="border-b border-slate-200 bg-white hover:bg-slate-50/70">
-                            <td colSpan={totalCols} className="px-3 py-1.5 pl-12">
-                              <div className="flex items-center gap-2">
-                                <Plus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                                <input
-                                  value={draft}
-                                  disabled={savingSection === ''}
-                                  onChange={(e) =>
-                                    setInlineDrafts((prev) => ({
-                                      ...prev,
-                                      '': e.target.value,
-                                    }))
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      void handleInlineAdd('');
-                                    }
-                                  }}
-                                  placeholder={tr(
-                                    lang,
-                                    'พิมพ์ชื่องานใหม่แล้วกด Enter...',
-                                    'Add task + Enter...'
-                                  )}
-                                  className="w-full max-w-md bg-transparent py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
-                                />
-                                {draft.trim() && (
-                                  <button
-                                    type="button"
-                                    disabled={savingSection === ''}
-                                    onClick={() => void handleInlineAdd('')}
-                                    className="theme-btn-primary rounded-full px-3 py-1 text-[10.5px] font-semibold"
-                                  >
-                                    {tr(lang, 'เพิ่ม', 'Add')}
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </>
-                    )}
-                  </React.Fragment>
-                );
-              })()}
             </tbody>
           ) : (
             <tbody className="divide-y divide-slate-100">
@@ -1314,6 +1625,34 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 </option>
               ))}
             </select>
+
+            {/* Bulk Set Category / Group */}
+            <div className="inline-flex items-center gap-1 rounded-full bg-white/10 pl-2.5 pr-1 py-0.5 border border-white/15">
+              <Tag className="h-3 w-3 text-white/60 shrink-0" />
+              <input
+                value={bulkCategory}
+                onChange={(e) => setBulkCategory(e.target.value)}
+                placeholder={tr(lang, 'หมวดหมู่...', 'Category...')}
+                className="w-24 bg-transparent text-[11px] text-white placeholder:text-white/50 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={runningBulk || !bulkCategory.trim()}
+                onClick={() => {
+                  const cat = bulkCategory.trim();
+                  const catLower = cat.toLowerCase();
+                  void runBulkAction((t) => {
+                    const rest = (t.tags ?? []).filter(
+                      (tag) => tag.trim().toLowerCase() !== catLower
+                    );
+                    return onUpdateTask({ id: t.id, tags: [cat, ...rest] });
+                  });
+                }}
+                className="rounded-full bg-white/20 px-2 py-1 text-[10.5px] font-semibold hover:bg-white/30 disabled:opacity-35"
+              >
+                {tr(lang, 'จัดหมวด', 'Set')}
+              </button>
+            </div>
 
             {/* Bulk Assign Owner */}
             <div className="inline-flex items-center gap-1 rounded-full bg-white/10 pl-2.5 pr-1 py-0.5 border border-white/15">
