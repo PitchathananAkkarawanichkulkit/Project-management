@@ -2014,6 +2014,7 @@ export function App() {
                     setActiveTab('tasks');
                   }}
                   onOpenTasks={() => setActiveTab('tasks')}
+                  onOpenDocuments={() => setActiveTab('documents')}
                   onOpenCalendar={() => {
                     try {
                       window.localStorage.setItem('pm_tasks_view_mode', 'calendar');

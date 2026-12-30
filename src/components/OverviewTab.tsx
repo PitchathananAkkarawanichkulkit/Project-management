@@ -12,13 +12,18 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   FileSpreadsheet,
+  FileText,
   FileUp,
+  FolderOpen,
+  History,
   Layers,
   ListTodo,
   Plus,
   Share2,
   SlidersHorizontal,
+  Tag,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
 import { tr } from '@shared/i18n';
@@ -27,6 +32,7 @@ import type {
   NextStepRecommendation,
   PhaseDefinition,
   ProjectDetailBundle,
+  ProjectFileItem,
   ProjectPhase,
   Task,
   TaskStatus,
@@ -47,6 +53,7 @@ interface OverviewTabProps {
   onToggleTaskDone: (taskId: string, nextStatus: TaskStatus) => Promise<void>;
   onOpenTaskById: (taskId: string) => void;
   onOpenTasks: () => void;
+  onOpenDocuments?: () => void;
   onOpenCalendar: () => void;
   onOpenAiTab: () => void;
   onOpenAddTask: () => void;
@@ -87,6 +94,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   onToggleTaskDone,
   onOpenTaskById,
   onOpenTasks,
+  onOpenDocuments,
   onOpenCalendar,
   onOpenAiTab,
   onOpenAddTask,
@@ -107,6 +115,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const [hoveredBarIdx, setHoveredBarIdx] = useState<number | null>(null);
   const [showPhasePicker, setShowPhasePicker] = useState(false);
   const [selectedPhaseIds, setSelectedPhaseIds] = useState<string[] | null>(null);
+  const [recentFiles, setRecentFiles] = useState<ProjectFileItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    if (!window.voxpilot.files) return;
+    window.voxpilot.files
+      .list(project.id)
+      .then((list) => {
+        if (active) setRecentFiles(list.slice(0, 4));
+      })
+      .catch(() => {
+        if (active) setRecentFiles([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [project.id, bundle.project.updatedAt]);
 
   const storageKey = `pm_dashboard_selected_phases_${project.id}`;
 
@@ -159,6 +184,69 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       );
     });
   }, [tasks, searchQuery, focusMode]);
+
+  // Category Breakdown Aggregation (tags[0] + Uncategorized)
+  const categoryBreakdown = useMemo(() => {
+    const map = new Map<string, { label: string; total: number; done: number }>();
+    for (const cat of project.customCategories ?? []) {
+      const clean = cat.trim();
+      if (clean && !map.has(clean.toLowerCase())) {
+        map.set(clean.toLowerCase(), { label: clean, total: 0, done: 0 });
+      }
+    }
+    for (const t of filteredTasks) {
+      const raw = (t.tags?.[0] ?? '').trim();
+      const key = raw ? raw.toLowerCase() : '__uncategorized__';
+      const label = raw || tr(lang, 'ยังไม่ระบุหมวดหมู่', 'Uncategorized');
+      const existing = map.get(key) ?? { label, total: 0, done: 0 };
+      existing.total += 1;
+      if (t.status === 'done') existing.done += 1;
+      map.set(key, existing);
+    }
+    return Array.from(map.values())
+      .filter((item) => item.total > 0)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+  }, [filteredTasks, project.customCategories, lang]);
+
+  // Cross-Task Recent Activity & Audit Feed
+  const recentAuditFeed = useMemo(() => {
+    const items: Array<{
+      id: string;
+      taskId: string;
+      taskTitle: string;
+      actor: string;
+      summary: string;
+      createdAt: string;
+      isComment: boolean;
+    }> = [];
+    for (const t of tasks) {
+      for (const act of t.activities ?? []) {
+        items.push({
+          id: `act_${act.id}`,
+          taskId: t.id,
+          taskTitle: t.title,
+          actor: act.actor || 'Team',
+          summary: act.detail ? `${act.action} · ${act.detail}` : act.action,
+          createdAt: act.createdAt,
+          isComment: false,
+        });
+      }
+      for (const c of t.comments ?? []) {
+        items.push({
+          id: `cmt_${c.id}`,
+          taskId: t.id,
+          taskTitle: t.title,
+          actor: c.author || 'Team',
+          summary: c.text,
+          createdAt: c.createdAt,
+          isComment: true,
+        });
+      }
+    }
+    items.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    return items.slice(0, 5);
+  }, [tasks]);
 
   // 7-Day Week Strip model
   const weekDays = useMemo(() => {
@@ -1116,6 +1204,187 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           </div>
         )}
       </aside>
+
+      {/* ================================================================ */}
+      {/* FULL-WIDTH EXECUTIVE INSIGHTS STRIP (Category + Vault + Audit)   */}
+      {/* ================================================================ */}
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-3 xl:col-span-12">
+        {/* 1. CATEGORY BREAKDOWN */}
+        <div className="soft-card p-4 flex flex-col">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <Tag className="h-3.5 w-3.5 text-slate-400" />
+              {tr(lang, 'สรุปงานตามหมวดหมู่', 'Category Breakdown')}
+            </h2>
+            <button
+              type="button"
+              onClick={onOpenTasks}
+              className="text-[11px] font-semibold text-[var(--theme-accent)] hover:underline"
+            >
+              {tr(lang, 'ดูงานทั้งหมด ›', 'View Tasks ›')}
+            </button>
+          </div>
+
+          {categoryBreakdown.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/50 py-6 text-center text-xs text-slate-400">
+              {tr(lang, 'ยังไม่มีงานในโปรเจ็คนี้', 'No tasks in this project yet')}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {categoryBreakdown.map((cat) => {
+                const pct = cat.total === 0 ? 0 : Math.round((cat.done / cat.total) * 100);
+                return (
+                  <button
+                    key={cat.label}
+                    type="button"
+                    onClick={onOpenTasks}
+                    className="block w-full rounded-lg border border-slate-100 bg-slate-50/60 p-2.5 text-left hover:border-slate-200 hover:bg-white transition"
+                  >
+                    <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-semibold text-slate-800">{cat.label}</span>
+                      <span className="shrink-0 text-[11px] font-medium text-slate-500 tabular-nums">
+                        {cat.done}/{cat.total} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(cat.done > 0 ? 6 : 0, pct)}%`,
+                          backgroundColor: pct === 100 ? '#10B981' : 'var(--theme-accent)',
+                        }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* 2. RECENT PROJECT VAULT FILES */}
+        <div className="soft-card p-4 flex flex-col">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <FolderOpen className="h-3.5 w-3.5 text-slate-400" />
+              {tr(lang, 'ไฟล์เอกสารล่าสุด (Vault)', 'Recent Vault Files')}
+            </h2>
+            {onOpenDocuments && (
+              <button
+                type="button"
+                onClick={onOpenDocuments}
+                className="text-[11px] font-semibold text-[var(--theme-accent)] hover:underline"
+              >
+                {tr(lang, 'เปิดกล่องเอกสาร ›', 'Open Vault ›')}
+              </button>
+            )}
+          </div>
+
+          {recentFiles.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/50 py-6 text-center text-xs text-slate-400">
+              <span>{tr(lang, 'ยังไม่มีไฟล์ที่อัปโหลดในกล่องเอกสาร', 'No files stored yet')}</span>
+              {onOpenDocuments && (
+                <button
+                  type="button"
+                  onClick={onOpenDocuments}
+                  className="theme-btn-primary rounded-md px-3 py-1 text-[11px] font-semibold"
+                >
+                  {tr(lang, '+ อัปโหลดเอกสาร', '+ Upload File')}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {recentFiles.map((f) => (
+                <div
+                  key={f.id}
+                  className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 hover:border-slate-200 hover:bg-white transition"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-500">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-slate-800">
+                        {f.fileName}
+                      </div>
+                      <div className="truncate text-[10.5px] text-slate-400">
+                        {f.externalUrl
+                          ? 'Cloud Link'
+                          : f.sizeBytes < 1024 * 1024
+                          ? `${Math.max(1, Math.round((f.sizeBytes || 0) / 1024))} KB`
+                          : `${(f.sizeBytes / (1024 * 1024)).toFixed(1)} MB`}
+                        {f.uploadedBy ? ` · ${f.uploadedBy}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!window.voxpilot.files) return;
+                      void window.voxpilot.files.download(
+                        f.id,
+                        f.fileName,
+                        f.externalUrl || undefined
+                      );
+                    }}
+                    title={tr(lang, 'ดาวน์โหลดไฟล์', 'Download file')}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-slate-400 hover:text-slate-900 transition"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 3. RECENT ACTIVITY & AUDIT FEED */}
+        <div className="soft-card p-4 flex flex-col">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <History className="h-3.5 w-3.5 text-slate-400" />
+              {tr(lang, 'ความเคลื่อนไหวล่าสุด (Audit)', 'Recent Activity')}
+            </h2>
+            <span className="text-[10.5px] font-medium text-slate-400 tabular-nums">
+              {recentAuditFeed.length} {tr(lang, 'รายการ', 'events')}
+            </span>
+          </div>
+
+          {recentAuditFeed.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/50 py-6 text-center text-xs text-slate-400">
+              {tr(lang, 'ยังไม่มีประวัติการแก้ไขหรือคอมเมนต์', 'No recent updates or comments yet')}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {recentAuditFeed.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenTaskById(item.taskId)}
+                  className="block w-full rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-left hover:border-slate-200 hover:bg-white transition"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="font-semibold text-slate-700 truncate">{item.actor}</span>
+                    <span className="shrink-0 text-slate-400 tabular-nums">
+                      {new Date(item.createdAt).toLocaleString(
+                        lang === 'th' ? 'th-TH' : 'en-US',
+                        { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-xs font-medium text-slate-900">
+                    {item.taskTitle}
+                  </div>
+                  <div className="truncate text-[10.5px] text-slate-500">
+                    {item.isComment ? `“${item.summary}”` : item.summary}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 };
