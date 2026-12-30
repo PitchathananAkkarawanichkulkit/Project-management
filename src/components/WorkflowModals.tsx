@@ -565,7 +565,7 @@ export const ShortcutsHelpModal: React.FC<{
           {rows.map((r) => (
             <div key={r.key} className="flex items-center justify-between py-2.5">
               <span className="text-slate-600">{r.desc}</span>
-              <kbd className="rounded-lg border border-[#E2DFEE] bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-900">
+              <kbd className="rounded-lg border border-[#E2E8F0] bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-900">
                 {r.key}
               </kbd>
             </div>

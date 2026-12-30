@@ -141,7 +141,7 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
       <div className="soft-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#3B5BDB]">
+            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--theme-panel)] text-[#3B5BDB]">
               <Bot className="h-4 w-4" />
             </div>
             <span className="text-xs font-bold text-slate-800">
@@ -149,7 +149,7 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
             </span>
             <button
               onClick={onOpenSettings}
-              className="rounded-full bg-[#EEF3FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#4F81FF] hover:bg-[#4F81FF] hover:text-white transition"
+              className="rounded-full bg-[var(--theme-panel)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--theme-accent)] hover:bg-[var(--theme-accent)] hover:text-white transition"
             >
               {tr(lang, 'โหมด:', 'Mode:')} {providerBadge}
             </button>
@@ -168,9 +168,9 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
           <button
             disabled={loading}
             onClick={() => void runAction('next-steps')}
-            className="flex items-center gap-2 rounded-2xl border border-[#E9EEFA] bg-[#F7F9FE] p-2.5 text-left hover:border-[#4F81FF] hover:bg-[#EEF3FF] disabled:opacity-50 transition"
+            className="flex items-center gap-2 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-left hover:border-[var(--theme-accent)] hover:bg-[var(--theme-panel)] disabled:opacity-50 transition"
           >
-            <Sparkles className="h-4 w-4 shrink-0 text-[#4F81FF]" />
+            <Sparkles className="h-4 w-4 shrink-0 text-[var(--theme-accent)]" />
             <div className="min-w-0">
               <div className="truncate text-[11px] font-bold text-slate-800">
                 {tr(lang, 'ขั้นตอนถัดไป', 'Next Steps')}
@@ -274,7 +274,7 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
         {documents.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-1">
-              <Paperclip className="h-3.5 w-3.5 text-[#4361EE]" />
+              <Paperclip className="h-3.5 w-3.5 text-[var(--theme-accent)]" />
               แนบเอกสารให้ AI อ่านเนื้อหา ({attachedDocIds.length}):
             </span>
             {documents.map((doc) => {
@@ -286,8 +286,8 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
                   onClick={() => toggleDocAttachment(doc.id)}
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
                     selected
-                      ? 'border-[#4361EE] bg-[#4361EE] text-white'
-                      : 'border-slate-200 bg-[#F8FAFF] text-slate-600 hover:border-blue-300'
+                      ? 'border-[var(--theme-accent)] bg-[var(--theme-accent)] text-white'
+                      : 'border-slate-200 bg-[#F8FAFC] text-slate-600 hover:border-blue-300'
                   }`}
                 >
                   {selected ? '✓ ' : '+ '}
@@ -368,7 +368,7 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
                     );
                     setLastOutput(null);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#4361EE] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3451D1]"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--theme-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--theme-sidebar)]"
                 >
                   <ListPlus className="h-3.5 w-3.5" />
                   เพิ่ม Task แนะนำ ({lastOutput.suggestedTasks.length} งาน)
@@ -379,7 +379,7 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
         )}
 
       {actionBanner && (
-        <div className="rounded-xl border border-blue-200 bg-[#EEF2FF] px-4 py-2 text-xs font-medium text-[#3B5BDB]">
+        <div className="rounded-xl border border-blue-200 bg-[var(--theme-panel)] px-4 py-2 text-xs font-medium text-[#3B5BDB]">
           {actionBanner}
         </div>
       )}
@@ -403,8 +403,8 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
               <div
                 className={`max-w-[88%] rounded-2xl px-4 py-3 ${
                   msg.role === 'user'
-                    ? 'bg-[#4361EE] text-white text-sm shadow-sm'
-                    : 'bg-[#F8FAFF] border border-slate-100 text-slate-800'
+                    ? 'bg-[var(--theme-accent)] text-white text-sm shadow-sm'
+                    : 'bg-[#F8FAFC] border border-slate-100 text-slate-800'
                 }`}
               >
                 {msg.role === 'assistant' ? (
@@ -418,7 +418,7 @@ export const AiCopilotTab: React.FC<AiCopilotTabProps> = ({
         )}
 
         {loading && (
-          <div className="flex items-center gap-2 rounded-xl bg-[#EEF2FF] px-4 py-3 text-xs font-medium text-[#3B5BDB] w-fit">
+          <div className="flex items-center gap-2 rounded-xl bg-[var(--theme-panel)] px-4 py-3 text-xs font-medium text-[#3B5BDB] w-fit">
             <Loader2 className="h-4 w-4 animate-spin" />
             กำลังวิเคราะห์บริบทโปรเจ็ค งานที่ค้าง และเอกสารแนบ...
           </div>

@@ -263,7 +263,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
             type="button"
             disabled={projects.length === 0}
             onClick={handleExportExecutivePdf}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2DFEE] bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] disabled:opacity-40 transition"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] disabled:opacity-40 transition"
           >
             <Printer className="h-3.5 w-3.5" />
             {tr(lang, 'รายงานผู้บริหาร (PDF)', 'Executive PDF')}
@@ -605,7 +605,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF2FA]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#4361EE] to-[#10B981]"
+                    className="h-full rounded-full bg-gradient-to-r from-[var(--theme-accent)] to-[#10B981]"
                     style={{ width: `${p.stats.progressPercent}%` }}
                   />
                 </div>
@@ -620,7 +620,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                   </span>
                 )}
                 {p.stats.overdueTasks > 0 && (
-                  <span className="rounded-lg bg-rose-50 px-2 py-0.5 font-semibold text-[#EC2873]">
+                  <span className="rounded-lg bg-rose-50 px-2 py-0.5 font-semibold text-[#E11D48]">
                     {tr(lang, `เลยกำหนด ${p.stats.overdueTasks}`, `Overdue ${p.stats.overdueTasks}`)}
                   </span>
                 )}
@@ -661,14 +661,14 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => void onExportReport(p.id, 'pdf')}
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-[#F8FAFF] px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-[#3B5BDB]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-[#3B5BDB]"
                   >
                     <Download className="h-3 w-3" />
                     PDF Report
                   </button>
                   <button
                     onClick={() => void onExportReport(p.id, 'html')}
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-[#F8FAFF] px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-[#3B5BDB]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-[#3B5BDB]"
                   >
                     HTML
                   </button>

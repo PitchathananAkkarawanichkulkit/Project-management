@@ -251,7 +251,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
             <Calendar className="h-4 w-4 text-[#111C22]" />
             Gantt Timeline
           </span>
-          <span className="rounded-full bg-[#EEF3FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#4F81FF]">
+          <span className="rounded-full bg-[var(--theme-panel)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--theme-accent)]">
             {scheduledCount}/{tasks.length} {tr(lang, 'งานที่กำหนดวันแล้ว', 'scheduled')}
           </span>
         </div>
@@ -263,7 +263,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
             onClick={() => setGroupByPhase((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
               groupByPhase
-                ? 'border-[#4F81FF]/40 bg-[#EEF3FF] text-[#4F81FF]'
+                ? 'border-[var(--theme-accent)]/40 bg-[var(--theme-panel)] text-[var(--theme-accent)]'
                 : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200'
             }`}
           >
@@ -299,7 +299,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
           <button
             type="button"
             onClick={scrollToToday}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#EC2873]/30 bg-[#FDF2F7] px-2.5 py-1.5 text-[11px] font-semibold text-[#EC2873] hover:bg-[#EC2873] hover:text-white transition"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E11D48]/30 bg-[#FFF1F2] px-2.5 py-1.5 text-[11px] font-semibold text-[#E11D48] hover:bg-[#E11D48] hover:text-white transition"
           >
             <Crosshair className="h-3.5 w-3.5" />
             {tr(lang, 'วันนี้', 'Today')}
@@ -359,8 +359,8 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                     type="button"
                     onClick={() => onEditTask(task)}
                     title={task.title}
-                    className={`flex h-11 w-full items-center justify-between gap-2 border-b border-slate-100/80 px-3.5 text-left transition hover:bg-[#EEF2FF]/60 ${
-                      isHighlighted ? 'bg-[#EEF2FF]' : ''
+                    className={`flex h-11 w-full items-center justify-between gap-2 border-b border-slate-100/80 px-3.5 text-left transition hover:bg-[var(--theme-panel)]/60 ${
+                      isHighlighted ? 'bg-[var(--theme-panel)]' : ''
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -424,7 +424,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                         style={{ width: `${dayWidth}px` }}
                         className={`flex items-center justify-center border-r border-slate-100/60 text-[10px] ${
                           isToday
-                            ? 'bg-[#EC2873]/12 font-extrabold text-[#EC2873]'
+                            ? 'bg-[#E11D48]/12 font-extrabold text-[#E11D48]'
                             : isWeekend && zoom === 'day'
                             ? 'bg-slate-50/90 text-slate-400'
                             : 'text-[#8C95AD]'
@@ -463,9 +463,9 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                 {timeline.todayOffsetDays >= 0 && timeline.todayOffsetDays < timeline.totalDays && (
                   <div
                     style={{ left: `${todayX}px` }}
-                    className="pointer-events-none absolute bottom-0 top-0 z-10 w-[2px] bg-[#EC2873]/75"
+                    className="pointer-events-none absolute bottom-0 top-0 z-10 w-[2px] bg-[#E11D48]/75"
                   >
-                    <span className="absolute -left-5 -top-5 rounded-full bg-[#EC2873] px-1.5 py-0.5 text-[9px] font-bold text-white shadow-xs">
+                    <span className="absolute -left-5 -top-5 rounded-full bg-[#E11D48] px-1.5 py-0.5 text-[9px] font-bold text-white shadow-xs">
                       {tr(lang, 'วันนี้', 'Today')}
                     </span>
                   </div>
@@ -556,7 +556,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                           refY="3.5"
                           orient="auto"
                         >
-                          <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#EC2873" />
+                          <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#E11D48" />
                         </marker>
                       </defs>
                       {edges.map((edge) => {
@@ -574,7 +574,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                             key={edge.key}
                             d={pathD}
                             fill="none"
-                            stroke={edge.blocked ? '#EC2873' : '#6366F1'}
+                            stroke={edge.blocked ? '#E11D48' : '#6366F1'}
                             strokeWidth="1.6"
                             strokeDasharray={edge.blocked ? '4 2' : undefined}
                             markerEnd={
@@ -613,14 +613,14 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                       <div
                         key={`right-task-${task.id}`}
                         className={`relative flex h-11 items-center border-b border-slate-100/80 ${
-                          isHighlighted ? 'bg-[#EEF2FF]/60' : ''
+                          isHighlighted ? 'bg-[var(--theme-panel)]/60' : ''
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => onEditTask(task)}
                           style={{ left: `${promptX}px` }}
-                          className="absolute rounded-lg border border-dashed border-slate-300 bg-white/80 px-2.5 py-1 text-[10px] font-medium text-slate-400 hover:border-[#4F81FF] hover:text-[#4F81FF] transition"
+                          className="absolute rounded-lg border border-dashed border-slate-300 bg-white/80 px-2.5 py-1 text-[10px] font-medium text-slate-400 hover:border-[var(--theme-accent)] hover:text-[var(--theme-accent)] transition"
                         >
                           + {tr(lang, 'กำหนดวันที่เริ่ม / กำหนดส่ง', 'Set start / due dates')}
                         </button>
@@ -677,7 +677,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                     <div
                       key={`right-task-${task.id}`}
                       className={`relative flex h-11 items-center border-b border-slate-100/80 ${
-                        isHighlighted ? 'bg-[#EEF2FF]/60' : ''
+                        isHighlighted ? 'bg-[var(--theme-panel)]/60' : ''
                       }`}
                     >
                       {task.isMilestone ? (
@@ -748,7 +748,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
                             isActiveDrag
                               ? 'ring-2 ring-slate-900 shadow-md opacity-95'
                               : isOverdue || isInvalidRange
-                              ? 'ring-2 ring-[#EC2873] ring-offset-1'
+                              ? 'ring-2 ring-[#E11D48] ring-offset-1'
                               : ''
                           }`}
                         >
@@ -833,7 +833,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({
             {statusLabel('in_progress', lang)}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#EC2873]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#E11D48]" />
             {statusLabel('hold', lang)}
           </span>
           <span className="inline-flex items-center gap-1.5">

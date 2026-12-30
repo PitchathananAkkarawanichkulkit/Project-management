@@ -36,19 +36,27 @@ class AppErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      let isEn = false;
+      try {
+        isEn = window.localStorage.getItem('pm_ui_language_v1') === 'en';
+      } catch {
+        // ignore
+      }
       return (
-        <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[#F4F6FD] p-6 text-center text-[#232B42]">
-          <div className="max-w-md rounded-3xl border border-[#E5ECFA] bg-white p-6 shadow-lg space-y-3">
-            <h1 className="text-lg font-bold">เกิดข้อผิดพลาดในการแสดงผลหน้าเว็บ</h1>
-            <p className="rounded-xl bg-rose-50 px-3 py-2 font-mono text-xs text-rose-600 break-words">
+        <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-slate-50 p-6 text-center text-slate-900">
+          <div className="max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg space-y-3">
+            <h1 className="text-base font-bold">
+              {isEn ? 'Something went wrong rendering this view' : 'เกิดข้อผิดพลาดในการแสดงผลหน้าเว็บ'}
+            </h1>
+            <p className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 font-mono text-xs text-rose-700 break-words">
               {this.state.message}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="rounded-full bg-[#4F81FF] px-5 py-2 text-xs font-semibold text-white hover:bg-[#3B6DF0] transition"
+              className="theme-btn-primary rounded-lg px-5 py-2 text-xs font-semibold transition"
             >
-              รีเฟรชหน้าเว็บ (Reload)
+              {isEn ? 'Reload Page' : 'รีเฟรชหน้าเว็บ (Reload)'}
             </button>
           </div>
         </div>

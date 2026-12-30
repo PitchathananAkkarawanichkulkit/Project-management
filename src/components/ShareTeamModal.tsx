@@ -25,7 +25,7 @@ import type {
 } from '@shared/types';
 
 const AVATAR_COLORS = [
-  '#4F81FF',
+  'var(--theme-accent)',
   '#34D399',
   '#FF8A5B',
   '#9B72F8',
@@ -516,10 +516,10 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                     e.preventDefault();
                     void handleAddMember();
                   }}
-                  className="rounded-2xl border border-[#E5ECFA] bg-[#F8FAFF] p-3.5 space-y-2.5"
+                  className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5"
                 >
                   <div className="flex items-center gap-1.5 font-bold text-slate-900">
-                    <UserPlus className="h-4 w-4 text-[#4F81FF]" />
+                    <UserPlus className="h-4 w-4 text-[var(--theme-accent)]" />
                     {tr(lang, 'เพิ่มสมาชิกเข้าทีมโปรเจ็คนี้', 'Add Team Member')}
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -528,19 +528,19 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                       value={memberName}
                       onChange={(e) => setMemberName(e.target.value)}
                       placeholder={tr(lang, 'ชื่อสมาชิก * เช่น สมชาย', 'Name * e.g. Alex')}
-                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
+                      className="rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-accent)] focus:outline-none"
                     />
                     <input
                       value={memberRole}
                       onChange={(e) => setMemberRole(e.target.value)}
                       placeholder={tr(lang, 'บทบาท เช่น PM / Designer', 'Role e.g. PM / Dev')}
-                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
+                      className="rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-accent)] focus:outline-none"
                     />
                     <input
                       value={memberContact}
                       onChange={(e) => setMemberContact(e.target.value)}
                       placeholder={tr(lang, 'อีเมล / LINE (ไม่บังคับ)', 'Email / Contact (optional)')}
-                      className="rounded-xl border border-[#E5ECFA] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
+                      className="rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-accent)] focus:outline-none"
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -554,7 +554,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                     <button
                       type="submit"
                       disabled={savingMembers || !memberName.trim()}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#4F81FF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#3B6DF0] disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--theme-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--theme-sidebar)] disabled:opacity-40"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
                       {tr(lang, 'เพิ่มเข้าทีม', 'Add Member')}
@@ -574,7 +574,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                       key={name}
                       type="button"
                       onClick={() => void handleAddMember(name)}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#DCE6FF] bg-[#F5F8FF] px-2.5 py-1 text-[11px] font-semibold text-[#4F81FF] hover:bg-[#4F81FF] hover:text-white transition"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DCE6FF] bg-[#F5F8FF] px-2.5 py-1 text-[11px] font-semibold text-[var(--theme-accent)] hover:bg-[var(--theme-accent)] hover:text-white transition"
                     >
                       + {name}
                     </button>
@@ -603,12 +603,12 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                     return (
                       <div
                         key={m.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#E9EEFA] bg-white p-3"
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
                             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs"
-                            style={{ backgroundColor: m.color || '#4F81FF' }}
+                            style={{ backgroundColor: m.color || 'var(--theme-accent)' }}
                           >
                             {m.name.slice(0, 2).toUpperCase()}
                           </div>
@@ -618,7 +618,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                                 {m.name}
                               </span>
                               {m.role && (
-                                <span className="rounded-full bg-[#EEF3FF] px-2 py-0.5 text-[10px] font-semibold text-[#4F81FF]">
+                                <span className="rounded-full bg-[var(--theme-panel)] px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-accent)]">
                                   {m.role}
                                 </span>
                               )}
@@ -657,7 +657,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void copyText(summaryText, 'summary')}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#4F81FF] px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[#3B6DF0] transition"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--theme-accent)] px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[var(--theme-sidebar)] transition"
                 >
                   {copiedKey === 'summary' ? (
                     <>
@@ -672,7 +672,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                   )}
                 </button>
               </div>
-              <pre className="whitespace-pre-wrap rounded-2xl border border-[#DCE6FF] bg-[#F7F9FE] p-4 font-sans text-xs leading-relaxed text-slate-900">
+              <pre className="whitespace-pre-wrap rounded-2xl border border-[#DCE6FF] bg-[#F8FAFC] p-4 font-sans text-xs leading-relaxed text-slate-900">
                 {summaryText}
               </pre>
             </div>

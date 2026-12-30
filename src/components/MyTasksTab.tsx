@@ -39,7 +39,7 @@ interface MyTasksTabProps {
 const PRIORITY_BADGE: Record<string, string> = {
   critical: 'bg-rose-50 text-rose-600 border-rose-200',
   high: 'bg-amber-50 text-amber-700 border-amber-200',
-  medium: 'bg-blue-50 text-[#4258E8] border-blue-200',
+  medium: 'bg-blue-50 text-[var(--theme-accent)] border-blue-200',
   low: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 

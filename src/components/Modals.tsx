@@ -157,7 +157,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
               type="button"
               disabled={importingDoc}
               onClick={() => void handleImportForNewProject()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#4361EE] px-3.5 py-2 font-semibold text-white hover:bg-[#3451D1] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--theme-accent)] px-3.5 py-2 font-semibold text-white hover:bg-[var(--theme-sidebar)] disabled:opacity-50"
             >
               {importingDoc ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -225,7 +225,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 placeholder="เช่น เปิดตัวสินค้าใหม่ Q3, ปรับปรุงระบบภายใน, จัดงานสัมมนาประจำปี"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-sm text-slate-800 focus:border-[#4361EE] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-sm text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
@@ -233,7 +233,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
               <input
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-sm text-slate-800 focus:border-[#4361EE] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-sm text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -250,8 +250,8 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                     onClick={() => setForm({ ...form, category: cat.id as ProjectCategory })}
                     className={`rounded-2xl border p-3 text-left transition ${
                       form.category === cat.id
-                        ? 'border-[#4F81FF] bg-[#EEF3FF]'
-                        : 'border-slate-200 bg-[#F8FAFF] hover:border-blue-200'
+                        ? 'border-[var(--theme-accent)] bg-[var(--theme-panel)]'
+                        : 'border-slate-200 bg-[#F8FAFC] hover:border-blue-200'
                     }`}
                   >
                     <div className="font-bold text-slate-800">{cat.label}</div>
@@ -269,7 +269,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
               placeholder="อธิบายขอบเขต เป้าหมายสำคัญ งบประมาณ หรือผลลัพธ์ที่คาดหวัง..."
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800 focus:border-[#4361EE] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -280,7 +280,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 value={form.clientName}
                 onChange={(e) => setForm({ ...form, clientName: e.target.value })}
                 placeholder="ชื่อบริษัท ลูกค้า หรือทีมภายใน"
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
               />
             </div>
             <div>
@@ -289,7 +289,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 type="date"
                 value={form.targetGoLive}
                 onChange={(e) => setForm({ ...form, targetGoLive: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
               />
             </div>
             <div className="sm:col-span-2">
@@ -308,7 +308,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                   'เช่น วิเคราะห์, ออกแบบ, พัฒนา, ทดสอบ, ส่งมอบ (หรือเว้นว่างเพื่อเพิ่มภายหลัง)',
                   'e.g. Analysis, Design, Build, QA, Launch (or leave blank to add later)'
                 )}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800 focus:border-[#4361EE] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
               />
             </div>
             <div className="sm:col-span-2">
@@ -319,17 +319,17 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 value={form.techStack}
                 onChange={(e) => setForm({ ...form, techStack: e.target.value })}
                 placeholder="เช่น งบประมาณ, ทีมที่เกี่ยวข้อง, เครื่องมือ หรือเทคโนโลยีที่ใช้"
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
               />
             </div>
           </div>
 
-          <label className="flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-[#EEF2FF] p-3 cursor-pointer">
+          <label className="flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-[var(--theme-panel)] p-3 cursor-pointer">
             <input
               type="checkbox"
               checked={form.applyTemplate}
               onChange={(e) => setForm({ ...form, applyTemplate: e.target.checked })}
-              className="h-4 w-4 accent-[#4361EE]"
+              className="h-4 w-4 accent-[var(--theme-accent)]"
             />
             <div>
               <div className="font-bold text-[#2B4ACB]">
@@ -352,7 +352,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#4361EE] px-5 py-2 font-semibold text-white hover:bg-[#3451D1] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--theme-accent)] px-5 py-2 font-semibold text-white hover:bg-[var(--theme-sidebar)] disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" />
               {submitting ? 'กำลังสร้าง...' : 'สร้างโปรเจ็ค'}
@@ -425,7 +425,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
               />
             </div>
             <div>
@@ -433,7 +433,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
               <input
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
               />
             </div>
           </div>
@@ -443,7 +443,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             <select
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value as ProjectCategory })}
-              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
             >
               {PROJECT_CATEGORIES.map((cat) => (
                 <option key={cat.id} value={cat.id}>
@@ -459,7 +459,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
               rows={2}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
             />
           </div>
 
@@ -469,7 +469,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
               <input
                 value={form.clientName}
                 onChange={(e) => setForm({ ...form, clientName: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
               />
             </div>
             <div>
@@ -478,7 +478,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
                 type="date"
                 value={form.targetGoLive}
                 onChange={(e) => setForm({ ...form, targetGoLive: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
               />
             </div>
             <div className="col-span-2">
@@ -488,7 +488,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
               <input
                 value={form.techStack}
                 onChange={(e) => setForm({ ...form, techStack: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-slate-800"
               />
             </div>
           </div>
@@ -503,7 +503,7 @@ export const EditProjectModal: React.FC<EditProjectModalProps> = ({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#4361EE] px-4 py-2 font-semibold text-white hover:bg-[#3451D1]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--theme-accent)] px-4 py-2 font-semibold text-white hover:bg-[var(--theme-sidebar)]"
             >
               <Save className="h-3.5 w-3.5" />
               บันทึกการเปลี่ยนแปลง
@@ -719,7 +719,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {form.aiProvider === 'gemini' && (
-            <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#F8FAFF] p-4">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4">
               <div>
                 <label className="mb-1 block font-semibold text-slate-600">Google Gemini API Key</label>
                 <input
@@ -727,7 +727,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   placeholder="AIzaSy..."
                   value={form.geminiApiKey}
                   onChange={(e) => setForm({ ...form, geminiApiKey: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:border-[#4361EE] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:border-[var(--theme-accent)] focus:outline-none"
                 />
                 {isGeminiKeyMasked && (
                   <p className="mt-1 text-[10.5px] font-medium text-emerald-700">
@@ -793,7 +793,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {form.aiProvider === 'openai' && (
-            <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#F8FAFF] p-4">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4">
               <div>
                 <label className="mb-1 block font-semibold text-slate-600">
                   OpenAI / Compatible API Key
@@ -803,7 +803,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   placeholder="sk-..."
                   value={form.openaiApiKey}
                   onChange={(e) => setForm({ ...form, openaiApiKey: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:border-[#4361EE] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:border-[var(--theme-accent)] focus:outline-none"
                 />
                 {isOpenaiKeyMasked && (
                   <p className="mt-1 text-[10.5px] font-medium text-emerald-700">

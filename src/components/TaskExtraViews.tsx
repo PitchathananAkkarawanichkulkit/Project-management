@@ -63,14 +63,14 @@ const STATUS_RANK: Record<TaskStatus, number> = {
 const PRIORITY_BADGE: Record<TaskPriority, string> = {
   critical: 'bg-rose-50 text-rose-600 border-rose-200',
   high: 'bg-amber-50 text-amber-700 border-amber-200',
-  medium: 'bg-blue-50 text-[#4258E8] border-blue-200',
+  medium: 'bg-blue-50 text-[var(--theme-accent)] border-blue-200',
   low: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
 const STATUS_PILL: Record<TaskStatus, string> = {
   todo: 'bg-slate-100 text-slate-700 border-slate-200',
   pending: 'bg-amber-50 text-amber-700 border-amber-200',
-  in_progress: 'bg-[#EEF2FF] text-[#4258E8] border-blue-200',
+  in_progress: 'bg-[var(--theme-panel)] text-[var(--theme-accent)] border-blue-200',
   hold: 'bg-rose-50 text-rose-700 border-rose-200',
   done: 'bg-emerald-50 text-emerald-700 border-emerald-200',
 };
@@ -78,7 +78,7 @@ const STATUS_PILL: Record<TaskStatus, string> = {
 const STATUS_BAR_DOT: Record<TaskStatus, string> = {
   todo: 'bg-slate-400',
   pending: 'bg-amber-400',
-  in_progress: 'bg-[#4258E8]',
+  in_progress: 'bg-[var(--theme-accent)]',
   hold: 'bg-rose-600',
   done: 'bg-emerald-500',
 };
@@ -1843,14 +1843,14 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
         {/* Calendar Header */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CalendarIcon className="h-4 w-4 text-[#4258E8]" />
+            <CalendarIcon className="h-4 w-4 text-[var(--theme-accent)]" />
             <h3 className="text-base font-bold text-[#1B223C]">{monthLabel}</h3>
           </div>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setCursor(new Date(year, month - 1, 1))}
-              className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-[#4258E8] hover:text-[#4258E8]"
+              className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-[var(--theme-accent)] hover:text-[var(--theme-accent)]"
               title={tr(lang, 'เดือนก่อนหน้า', 'Previous month')}
             >
               <ChevronLeft className="h-4 w-4" />
@@ -1861,14 +1861,14 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                 const now = new Date();
                 setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
               }}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#4258E8] hover:text-[#4258E8]"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[var(--theme-accent)] hover:text-[var(--theme-accent)]"
             >
               {tr(lang, 'วันนี้', 'Today')}
             </button>
             <button
               type="button"
               onClick={() => setCursor(new Date(year, month + 1, 1))}
-              className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-[#4258E8] hover:text-[#4258E8]"
+              className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-[var(--theme-accent)] hover:text-[var(--theme-accent)]"
               title={tr(lang, 'เดือนถัดไป', 'Next month')}
             >
               <ChevronRight className="h-4 w-4" />
@@ -1917,7 +1917,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                 key={cell.iso}
                 className={`group min-h-[108px] rounded-2xl border p-2 transition ${
                   isToday
-                    ? 'border-[#4258E8] bg-[#EFF4FF]/70 ring-1 ring-[#4258E8]/25'
+                    ? 'border-[var(--theme-accent)] bg-[var(--theme-panel)]/70 ring-1 ring-[var(--theme-accent)]/25'
                     : cell.inCurrentMonth
                     ? 'border-slate-100 bg-white/85 hover:border-blue-200'
                     : 'border-transparent bg-slate-50/60 text-slate-400'
@@ -1927,7 +1927,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                   <span
                     className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
                       isToday
-                        ? 'bg-[#4258E8] text-white'
+                        ? 'bg-[var(--theme-accent)] text-white'
                         : cell.inCurrentMonth
                         ? 'text-[#1B223C]'
                         : 'text-slate-400'
@@ -1939,7 +1939,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                     type="button"
                     onClick={() => onQuickAddForDate(cell.iso)}
                     title={tr(lang, `เพิ่มงานวันที่ ${cell.iso}`, `Add task on ${cell.iso}`)}
-                    className="opacity-0 group-hover:opacity-100 rounded-lg bg-[#EEF2FF] p-1 text-[#4258E8] hover:bg-[#4258E8] hover:text-white transition"
+                    className="opacity-0 group-hover:opacity-100 rounded-lg bg-[var(--theme-panel)] p-1 text-[var(--theme-accent)] hover:bg-[var(--theme-accent)] hover:text-white transition"
                   >
                     <Plus className="h-3 w-3" />
                   </button>
@@ -1972,7 +1972,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                     </button>
                   ))}
                   {items.length > 3 && (
-                    <div className="px-1 text-[10px] font-semibold text-[#4258E8]">
+                    <div className="px-1 text-[10px] font-semibold text-[var(--theme-accent)]">
                       +{items.length - 3} {tr(lang, 'รายการ', 'more')}
                     </div>
                   )}
@@ -2004,7 +2004,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                 key={task.id}
                 type="button"
                 onClick={() => onEditTask(task)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-[#4258E8] hover:text-[#4258E8] transition"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-[var(--theme-accent)] hover:text-[var(--theme-accent)] transition"
               >
                 <span className={`h-2 w-2 rounded-full ${STATUS_BAR_DOT[task.status]}`} />
                 <span className="max-w-[240px] truncate">{task.title}</span>
@@ -2137,7 +2137,7 @@ export const TaskWorkloadView: React.FC<TaskWorkloadViewProps> = ({
             }}
             className={`soft-card p-4 space-y-3 transition ${
               isOver
-                ? 'border-2 border-dashed border-[#4258E8] bg-[#EEF4FF]/90 ring-2 ring-[#4258E8]/20'
+                ? 'border-2 border-dashed border-[var(--theme-accent)] bg-[var(--theme-panel)]/90 ring-2 ring-[var(--theme-accent)]/20'
                 : ''
             }`}
           >
@@ -2148,7 +2148,7 @@ export const TaskWorkloadView: React.FC<TaskWorkloadViewProps> = ({
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-xs font-bold ${
                     group.key === unassignedKey
                       ? 'bg-slate-100 text-slate-500'
-                      : 'bg-gradient-to-br from-[#4258E8] to-violet-500 text-white shadow-sm'
+                      : 'bg-gradient-to-br from-[var(--theme-accent)] to-violet-500 text-white shadow-sm'
                   }`}
                 >
                   {group.key === unassignedKey ? (
@@ -2169,7 +2169,7 @@ export const TaskWorkloadView: React.FC<TaskWorkloadViewProps> = ({
                       </span>
                     )}
                     {overdue > 0 && (
-                      <span className="inline-flex items-center gap-0.5 font-bold text-[#EC2873]">
+                      <span className="inline-flex items-center gap-0.5 font-bold text-[#E11D48]">
                         • <AlertTriangle className="h-3 w-3" /> {overdue}{' '}
                         {tr(lang, 'เลยกำหนด', 'overdue')}
                       </span>
@@ -2179,7 +2179,7 @@ export const TaskWorkloadView: React.FC<TaskWorkloadViewProps> = ({
               </div>
 
               <div className="text-right">
-                <div className="text-sm font-extrabold text-[#4258E8]">{pct}%</div>
+                <div className="text-sm font-extrabold text-[var(--theme-accent)]">{pct}%</div>
                 <div className="text-[10px] text-slate-400">
                   {done}/{total} {tr(lang, 'เสร็จ', 'done')}
                 </div>
@@ -2190,19 +2190,19 @@ export const TaskWorkloadView: React.FC<TaskWorkloadViewProps> = ({
             <div className="space-y-1.5">
               <div className="h-2 w-full overflow-hidden rounded-full bg-[#E8EEF9]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#4258E8] to-emerald-400 transition-all"
+                  className="h-full rounded-full bg-gradient-to-r from-[var(--theme-accent)] to-emerald-400 transition-all"
                   style={{ width: `${pct}%` }}
                 />
               </div>
               <div className="flex flex-wrap gap-1.5 text-[10.5px]">
-                <span className="rounded-md bg-[#EEF2FF] px-2 py-0.5 font-semibold text-[#4258E8]">
+                <span className="rounded-md bg-[var(--theme-panel)] px-2 py-0.5 font-semibold text-[var(--theme-accent)]">
                   {statusLabel('in_progress', lang)}: {inProgress}
                 </span>
                 <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
                   {statusLabel('done', lang)}: {done}
                 </span>
                 {hold > 0 && (
-                  <span className="rounded-md bg-rose-50 px-2 py-0.5 font-semibold text-[#EC2873]">
+                  <span className="rounded-md bg-rose-50 px-2 py-0.5 font-semibold text-[#E11D48]">
                     {statusLabel('hold', lang)}: {hold}
                   </span>
                 )}
@@ -2235,7 +2235,7 @@ export const TaskWorkloadView: React.FC<TaskWorkloadViewProps> = ({
                       }}
                       className={`cursor-grab active:cursor-grabbing flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition ${
                         isDragging
-                          ? 'opacity-45 border-[#4258E8] bg-[#EFF4FF]'
+                          ? 'opacity-45 border-[var(--theme-accent)] bg-[var(--theme-panel)]'
                           : 'border-slate-100 bg-white/80 hover:border-blue-200'
                       }`}
                     >
@@ -2270,7 +2270,7 @@ export const TaskWorkloadView: React.FC<TaskWorkloadViewProps> = ({
                             </span>
                           )}
                           {task.dueDate && (
-                            <span className={isOverdue ? 'font-bold text-[#EC2873]' : ''}>
+                            <span className={isOverdue ? 'font-bold text-[#E11D48]' : ''}>
                               <Clock className="mr-0.5 inline h-2.5 w-2.5" />
                               {task.dueDate}
                             </span>
@@ -2342,7 +2342,7 @@ export const TaskPriorityMatrixView: React.FC<TaskPriorityMatrixViewProps> = ({
       subtitle: tr(lang, 'ทำทันที / ส่งผลกระทบสูงมาก', 'Do immediately · highest impact'),
       headerBg: 'bg-rose-50/90',
       borderColor: 'border-rose-200/80',
-      accentText: 'text-[#EC2873]',
+      accentText: 'text-[#E11D48]',
     },
     {
       id: 'high',
@@ -2356,9 +2356,9 @@ export const TaskPriorityMatrixView: React.FC<TaskPriorityMatrixViewProps> = ({
       id: 'medium',
       title: priorityLabel('medium', lang),
       subtitle: tr(lang, 'ดำเนินการตามแผนปกติ', 'Execute on normal schedule'),
-      headerBg: 'bg-[#EEF2FF]/90',
+      headerBg: 'bg-[var(--theme-panel)]/90',
       borderColor: 'border-blue-200/80',
-      accentText: 'text-[#4258E8]',
+      accentText: 'text-[var(--theme-accent)]',
     },
     {
       id: 'low',
@@ -2403,7 +2403,7 @@ export const TaskPriorityMatrixView: React.FC<TaskPriorityMatrixViewProps> = ({
             }}
             className={`soft-card overflow-hidden border transition ${
               isOver
-                ? 'border-2 border-dashed border-[#4258E8] ring-2 ring-[#4258E8]/25'
+                ? 'border-2 border-dashed border-[var(--theme-accent)] ring-2 ring-[var(--theme-accent)]/25'
                 : q.borderColor
             }`}
           >
@@ -2449,7 +2449,7 @@ export const TaskPriorityMatrixView: React.FC<TaskPriorityMatrixViewProps> = ({
                       }}
                       className={`cursor-grab active:cursor-grabbing flex items-start justify-between gap-2 rounded-xl border p-2.5 transition ${
                         isDragging
-                          ? 'opacity-45 border-[#4258E8] bg-[#EFF4FF]'
+                          ? 'opacity-45 border-[var(--theme-accent)] bg-[var(--theme-panel)]'
                           : 'border-slate-100 bg-white hover:border-blue-200'
                       }`}
                     >
@@ -2460,7 +2460,7 @@ export const TaskPriorityMatrixView: React.FC<TaskPriorityMatrixViewProps> = ({
                         className="min-w-0 flex-1 text-left"
                       >
                         <div
-                          className={`text-xs font-bold leading-snug hover:text-[#4258E8] ${
+                          className={`text-xs font-bold leading-snug hover:text-[var(--theme-accent)] ${
                             task.status === 'done'
                               ? 'line-through text-slate-400'
                               : 'text-[#1B223C]'
@@ -2481,7 +2481,7 @@ export const TaskPriorityMatrixView: React.FC<TaskPriorityMatrixViewProps> = ({
                             </span>
                           )}
                           {subs.length > 0 && (
-                            <span className="text-[10px] text-[#4258E8] font-semibold">
+                            <span className="text-[10px] text-[var(--theme-accent)] font-semibold">
                               {doneSubs}/{subs.length} sub
                             </span>
                           )}

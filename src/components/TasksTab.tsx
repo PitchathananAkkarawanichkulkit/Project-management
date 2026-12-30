@@ -181,7 +181,7 @@ function formatElapsedClock(totalSeconds: number): string {
 const PRIORITY_BADGE: Record<TaskPriority, string> = {
   critical: 'bg-rose-50 text-rose-600 border-rose-200',
   high: 'bg-amber-50 text-amber-600 border-amber-200',
-  medium: 'bg-blue-50 text-[#4258E8] border-blue-200',
+  medium: 'bg-blue-50 text-[var(--theme-accent)] border-blue-200',
   low: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
@@ -334,8 +334,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   }> = [
     { id: 'todo', label: statusLabel('todo', lang), dotColor: 'text-slate-500', icon: Circle },
     { id: 'pending', label: statusLabel('pending', lang), dotColor: 'text-amber-500', icon: Hourglass },
-    { id: 'in_progress', label: statusLabel('in_progress', lang), dotColor: 'text-[#4258E8]', icon: Clock },
-    { id: 'hold', label: statusLabel('hold', lang), dotColor: 'text-[#EC2873]', icon: PauseCircle },
+    { id: 'in_progress', label: statusLabel('in_progress', lang), dotColor: 'text-[var(--theme-accent)]', icon: Clock },
+    { id: 'hold', label: statusLabel('hold', lang), dotColor: 'text-[#E11D48]', icon: PauseCircle },
     { id: 'done', label: statusLabel('done', lang), dotColor: 'text-emerald-500', icon: CheckCircle2 },
   ];
 
@@ -936,19 +936,19 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         }}
         className={`cursor-grab active:cursor-grabbing rounded-2xl border p-3 transition ${
           isDragging
-            ? 'opacity-45 scale-[0.98] border-[#4258E8] bg-[#EFF4FF] ring-2 ring-[#4258E8]/40'
+            ? 'opacity-45 scale-[0.98] border-[var(--theme-accent)] bg-[var(--theme-panel)] ring-2 ring-[var(--theme-accent)]/40'
             : isHighlighted
-            ? 'border-[#4258E8] bg-[#EFF4FF] ring-2 ring-[#4258E8]/25'
+            ? 'border-[var(--theme-accent)] bg-[var(--theme-panel)] ring-2 ring-[var(--theme-accent)]/25'
             : isOverdue
             ? 'border-rose-200/80 bg-rose-50/50 shadow-sm hover:shadow-md'
-            : 'border-white/95 bg-white/90 shadow-[0_4px_16px_rgba(66,88,232,0.045)] hover:border-[#4258E8]/35 hover:shadow-md'
+            : 'border-slate-200/90 bg-white shadow-xs hover:border-[var(--theme-accent)]/40 hover:shadow-md'
         }`}
       >
         <div className="mb-2 flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1">
             <span
               title={tr(lang, 'ลากเพื่อย้ายคอลัมน์', 'Drag to move column')}
-              className="text-slate-300 hover:text-[#4258E8] -ml-0.5"
+              className="text-slate-300 hover:text-[var(--theme-accent)] -ml-0.5"
             >
               <GripVertical className="h-3.5 w-3.5" />
             </span>
@@ -1004,7 +1004,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               <button
                 onClick={() => void onDuplicateTask(task.id)}
                 title={tr(lang, 'คัดลอกงานนี้', 'Duplicate task')}
-                className="rounded-md p-1 text-slate-400 hover:bg-[#EEF2FF] hover:text-[#4258E8] transition"
+                className="rounded-md p-1 text-slate-400 hover:bg-[var(--theme-panel)] hover:text-[var(--theme-accent)] transition"
               >
                 <Copy className="h-3.5 w-3.5" />
               </button>
@@ -1012,7 +1012,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             <button
               onClick={() => openEditModal(task)}
               title={tr(lang, 'แก้ไขงานนี้', 'Edit task')}
-              className="rounded-md p-1 text-slate-400 hover:bg-[#EEF2FF] hover:text-[#4258E8] transition"
+              className="rounded-md p-1 text-slate-400 hover:bg-[var(--theme-panel)] hover:text-[var(--theme-accent)] transition"
             >
               <Edit2 className="h-3.5 w-3.5" />
             </button>
@@ -1055,7 +1055,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             className={`flex-1 cursor-pointer text-xs font-bold leading-snug transition ${
               task.status === 'done'
                 ? 'line-through text-slate-400 hover:text-slate-600'
-                : 'text-[#1B223C] hover:text-[#4258E8]'
+                : 'text-[#1B223C] hover:text-[var(--theme-accent)]'
             }`}
           >
             {task.title}
@@ -1082,7 +1082,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           {task.tags.map((tag) => (
             <span
               key={tag}
-              className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-[#4258E8]"
+              className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-[var(--theme-accent)]"
             >
               #{tag}
             </span>
@@ -1131,7 +1131,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             onClick={() =>
               setExpandedCardSubtasks((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
             }
-            className="flex w-full items-center justify-between gap-1.5 text-[10.5px] font-semibold text-[#5C6682] hover:text-[#4258E8]"
+            className="flex w-full items-center justify-between gap-1.5 text-[10.5px] font-semibold text-[#5C6682] hover:text-[var(--theme-accent)]"
           >
             <span className="inline-flex items-center gap-1">
               {isSubExpanded ? (
@@ -1139,20 +1139,20 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               ) : (
                 <ChevronRight className="h-3 w-3" />
               )}
-              <ListChecks className="h-3 w-3 text-[#4258E8]" />
+              <ListChecks className="h-3 w-3 text-[var(--theme-accent)]" />
               {subtasks.length > 0
                 ? `${tr(lang, 'งานย่อย', 'Sub-tasks')} ${doneSubs}/${subtasks.length}`
                 : tr(lang, '+ เพิ่มงานย่อย (Sub-task)', '+ Add Sub-task')}
             </span>
             {subtasks.length > 0 && (
-              <span className="text-[10px] font-bold text-[#4258E8]">{subPct}%</span>
+              <span className="text-[10px] font-bold text-[var(--theme-accent)]">{subPct}%</span>
             )}
           </button>
 
           {subtasks.length > 0 && (
             <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#E6ECFA]">
               <div
-                className="h-full rounded-full bg-[#4258E8] transition-all"
+                className="h-full rounded-full bg-[var(--theme-accent)] transition-all"
                 style={{ width: `${subPct}%` }}
               />
             </div>
@@ -1219,7 +1219,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     }
                   }}
                   placeholder={tr(lang, 'ชื่องานย่อย...', 'Sub-task title...')}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-[#4258E8] focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-[var(--theme-accent)] focus:outline-none"
                 />
                 <div className="flex items-center gap-1">
                   <input
@@ -1237,13 +1237,13 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       }
                     }}
                     placeholder={tr(lang, 'Owner...', 'Owner...')}
-                    className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] text-slate-700 focus:border-[#4258E8] focus:outline-none"
+                    className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] text-slate-700 focus:border-[var(--theme-accent)] focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={!cardDraft.title.trim()}
                     onClick={() => void handleQuickAddCardSubtask(task)}
-                    className="shrink-0 rounded-lg bg-[#4258E8] px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-[#3448D4] disabled:opacity-40"
+                    className="shrink-0 rounded-lg bg-[var(--theme-accent)] px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-[var(--theme-sidebar)] disabled:opacity-40"
                   >
                     + {tr(lang, 'เพิ่ม', 'Add')}
                   </button>
@@ -1254,10 +1254,10 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         </div>
 
         {/* Dates Box */}
-        <div className="mt-2 space-y-1 rounded-xl bg-[#F8FAFF] px-2 py-1.5 border border-slate-100">
+        <div className="mt-2 space-y-1 rounded-xl bg-[#F8FAFC] px-2 py-1.5 border border-slate-100">
           <div className="flex items-center justify-between gap-1 text-[10px]">
             <span className="inline-flex items-center gap-1 shrink-0 font-semibold text-slate-500">
-              <Calendar className="h-3 w-3 text-[#4258E8]" />
+              <Calendar className="h-3 w-3 text-[var(--theme-accent)]" />
               {tr(lang, 'เริ่ม', 'Start')}
             </span>
             <input
@@ -1266,13 +1266,13 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               title={tr(lang, 'วันที่เริ่ม (Start Date)', 'Start Date')}
               value={task.startDate || ''}
               onChange={(e) => void onUpdateTask({ id: task.id, startDate: e.target.value })}
-              className="min-w-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-[10.5px] text-slate-600 hover:border-slate-200 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+              className="min-w-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-[10.5px] text-slate-600 hover:border-slate-200 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
             />
           </div>
           <div className="flex items-center justify-between gap-1 text-[10px]">
             <span
               className={`inline-flex items-center gap-1 shrink-0 font-semibold ${
-                isOverdue ? 'text-[#EC2873]' : isDueSoon ? 'text-amber-600' : 'text-slate-500'
+                isOverdue ? 'text-[#E11D48]' : isDueSoon ? 'text-amber-600' : 'text-slate-500'
               }`}
             >
               <Clock className="h-3 w-3" />
@@ -1284,13 +1284,13 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               title={tr(lang, 'กำหนดส่ง (Due Date)', 'Due Date')}
               value={task.dueDate || ''}
               onChange={(e) => void onUpdateTask({ id: task.id, dueDate: e.target.value })}
-              className={`min-w-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-[10.5px] hover:border-slate-200 focus:border-[#4258E8] focus:bg-white focus:outline-none ${
-                isOverdue ? 'font-semibold text-[#EC2873]' : 'text-slate-600'
+              className={`min-w-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-[10.5px] hover:border-slate-200 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none ${
+                isOverdue ? 'font-semibold text-[#E11D48]' : 'text-slate-600'
               }`}
             />
           </div>
           {isDateRangeInvalid && (
-            <div className="text-[10px] font-medium text-[#EC2873]">
+            <div className="text-[10px] font-medium text-[#E11D48]">
               * {tr(lang, 'กำหนดส่งอยู่ก่อนวันที่เริ่ม', 'Due date is before start date')}
             </div>
           )}
@@ -1312,7 +1312,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             onChange={(e) =>
               void onUpdateTask({ id: task.id, status: e.target.value as TaskStatus })
             }
-            className="rounded-lg border border-slate-200 bg-[#F8FAFF] px-1.5 py-1 text-[10.5px] font-medium text-slate-700 focus:border-[#4258E8] focus:outline-none"
+            className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-1.5 py-1 text-[10.5px] font-medium text-slate-700 focus:border-[var(--theme-accent)] focus:outline-none"
           >
             <option value="todo">{statusLabel('todo', lang)}</option>
             <option value="pending">{statusLabel('pending', lang)}</option>
@@ -1449,7 +1449,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <select
             value={phaseFilter}
             onChange={(e) => setPhaseFilter(e.target.value as ProjectPhase | 'all')}
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
           >
             <option value="all">
               {tr(lang, `ทุกเฟส (${tasks.length})`, `All Phases (${tasks.length})`)}
@@ -1464,7 +1464,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
           >
             <option value="all">
               {tr(
@@ -1486,7 +1486,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <select
             value={ownerFilter}
             onChange={(e) => setOwnerFilter(e.target.value)}
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
           >
             <option value="all">{tr(lang, 'ทุก Owner / ผู้รับผิดชอบ', 'All Owners')}</option>
             {ownerOptions.map((owner) => (
@@ -1502,7 +1502,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             onChange={(e) =>
               setStatusFilter(e.target.value as TaskStatus | 'all' | 'overdue')
             }
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
           >
             <option value="all">{tr(lang, 'ทุกสถานะ', 'All Statuses')}</option>
             <option value="overdue">{tr(lang, 'เลยกำหนด (Overdue)', 'Overdue')}</option>
@@ -1516,7 +1516,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <select
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | 'all')}
-            className="rounded-full border border-[#E5ECFA] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[#4F81FF] focus:bg-white focus:outline-none"
+            className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-slate-900 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
           >
             <option value="all">{tr(lang, 'ทุกระดับความสำคัญ', 'All Priorities')}</option>
             <option value="critical">{priorityLabel('critical', lang)}</option>
@@ -1529,7 +1529,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             type="button"
             onClick={onOpenManagePhases}
             title={tr(lang, 'เพิ่มหรือลบเฟสที่กำหนดเอง', 'Add or remove custom phases')}
-            className="inline-flex items-center gap-1 rounded-full border border-[#E5ECFA] bg-white px-3 py-1 text-xs font-medium text-slate-600 hover:border-[#4F81FF] hover:text-[#4F81FF] transition"
+            className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-slate-600 hover:border-[var(--theme-accent)] hover:text-[var(--theme-accent)] transition"
           >
             <Layers className="h-3 w-3" />
             {tr(lang, 'จัดการเฟส', 'Phases')}
@@ -1540,7 +1540,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               type="button"
               onClick={onOpenManageCustomFields}
               title={tr(lang, 'กำหนดคอลัมน์ข้อมูลเพิ่มเติม เช่น งบประมาณ แผนก', 'Configure custom fields')}
-              className="inline-flex items-center gap-1 rounded-full border border-[#E5ECFA] bg-white px-3 py-1 text-xs font-medium text-slate-600 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition"
+              className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-slate-600 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition"
             >
               <SlidersHorizontal className="h-3 w-3" />
               {tr(
@@ -1582,7 +1582,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           onSubmit={(e) => void handleAdd(e)}
           className="soft-card border-blue-200 p-4 space-y-3"
         >
-          <div className="text-sm font-bold text-[#4258E8]">
+          <div className="text-sm font-bold text-[var(--theme-accent)]">
             {tr(lang, 'สร้างงานใหม่ในโปรเจ็ค', 'Create New Task')}
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -1595,7 +1595,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               )}
               value={newTask.title}
               onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
-              className="rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-sm text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+              className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-sm text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
             />
             <div className="grid grid-cols-2 gap-2">
               <div className="flex items-center gap-1">
@@ -1609,7 +1609,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     }
                     setNewTask({ ...newTask, phase: e.target.value as ProjectPhase });
                   }}
-                  className="w-full min-w-0 rounded-xl border border-slate-200 bg-[#F8FAFF] px-2.5 py-2 text-xs text-slate-700"
+                  className="w-full min-w-0 rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-2 text-xs text-slate-700"
                 >
                   <option value="">{tr(lang, '— ยังไม่ระบุเฟส —', '— No Phase —')}</option>
                   {phases.map((p) => (
@@ -1628,7 +1628,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     setInlinePhaseName('');
                   }}
                   title={tr(lang, 'เพิ่มเฟสใหม่', 'Add custom phase')}
-                  className="shrink-0 rounded-xl border border-slate-200 bg-[#F8FAFF] p-2 text-slate-500 hover:border-[#4258E8] hover:bg-[#EEF2FF] hover:text-[#4258E8] transition"
+                  className="shrink-0 rounded-xl border border-slate-200 bg-[#F8FAFC] p-2 text-slate-500 hover:border-[var(--theme-accent)] hover:bg-[var(--theme-panel)] hover:text-[var(--theme-accent)] transition"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -1638,7 +1638,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 onChange={(e) =>
                   setNewTask({ ...newTask, priority: e.target.value as TaskPriority })
                 }
-                className="rounded-xl border border-slate-200 bg-[#F8FAFF] px-2.5 py-2 text-xs text-slate-700"
+                className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-2 text-xs text-slate-700"
               >
                 <option value="critical">{priorityLabel('critical', lang)}</option>
                 <option value="high">{priorityLabel('high', lang)}</option>
@@ -1649,8 +1649,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           </div>
 
           {inlinePhaseTarget === 'new' && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-[#EEF2FF]/70 px-3 py-2">
-              <span className="text-[11px] font-bold text-[#4258E8]">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-[var(--theme-panel)]/70 px-3 py-2">
+              <span className="text-[11px] font-bold text-[var(--theme-accent)]">
                 {tr(lang, 'เพิ่มเฟสใหม่:', 'New Phase:')}
               </span>
               <input
@@ -1670,13 +1670,13 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   'พิมพ์ชื่อเฟส เช่น จัดซื้ออุปกรณ์, Training...',
                   'Phase name, e.g. Procurement, Training...'
                 )}
-                className="flex-1 min-w-[180px] rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-[#4258E8] focus:outline-none"
+                className="flex-1 min-w-[180px] rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:outline-none"
               />
               <button
                 type="button"
                 disabled={savingInlinePhase || !inlinePhaseName.trim()}
                 onClick={() => void handleCreateInlinePhase()}
-                className="rounded-lg bg-[#4258E8] px-3 py-1 text-xs font-semibold text-white hover:bg-[#3448D4] disabled:opacity-40"
+                className="rounded-lg bg-[var(--theme-accent)] px-3 py-1 text-xs font-semibold text-white hover:bg-[var(--theme-sidebar)] disabled:opacity-40"
               >
                 {savingInlinePhase
                   ? tr(lang, 'กำลังเพิ่ม...', 'Adding...')
@@ -1701,7 +1701,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             )}
             value={newTask.description}
             onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
-            className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+            className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
           />
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
@@ -1714,7 +1714,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 placeholder={tr(lang, 'เช่น ผู้จัดการโครงการ', 'e.g. Project Owner')}
                 value={newTask.owner}
                 onChange={(e) => setNewTask({ ...newTask, owner: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
@@ -1725,7 +1725,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 placeholder={tr(lang, 'เช่น ทีมออกแบบ / สมชาย', 'e.g. Alex / Design Team')}
                 value={newTask.assignee}
                 onChange={(e) => setNewTask({ ...newTask, assignee: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
@@ -1736,7 +1736,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 type="date"
                 value={newTask.startDate}
                 onChange={(e) => setNewTask({ ...newTask, startDate: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
@@ -1747,7 +1747,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 type="date"
                 value={newTask.dueDate}
                 onChange={(e) => setNewTask({ ...newTask, dueDate: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
@@ -1758,7 +1758,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 placeholder={tr(lang, 'เช่น เอกสาร/TOR, ทดสอบ', 'e.g. Documentation, UAT')}
                 value={newTask.tags}
                 onChange={(e) => setNewTask({ ...newTask, tags: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -1795,9 +1795,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           </div>
 
           {/* Sub-tasks Builder in Add Form */}
-          <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFF] p-3 space-y-2">
+          <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-3 space-y-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#1B223C]">
-              <ListChecks className="h-3.5 w-3.5 text-[#4258E8]" />
+              <ListChecks className="h-3.5 w-3.5 text-[var(--theme-accent)]" />
               {tr(lang, `งานย่อย (Sub-tasks) — ${newTask.subtasks.length} รายการ`, `Sub-tasks (${newTask.subtasks.length})`)}
             </div>
             {newTask.subtasks.length > 0 && (
@@ -1844,7 +1844,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   }
                 }}
                 placeholder={tr(lang, 'เพิ่มชื่องานย่อย (Sub-task)...', 'Add sub-task title...')}
-                className="sm:col-span-7 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:outline-none"
+                className="sm:col-span-7 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:outline-none"
               />
               <input
                 value={newFormSubDraft.owner}
@@ -1858,13 +1858,13 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   }
                 }}
                 placeholder={tr(lang, 'Owner งานย่อย (ไม่บังคับ)', 'Sub-task owner (optional)')}
-                className="sm:col-span-3 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#4258E8] focus:outline-none"
+                className="sm:col-span-3 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[var(--theme-accent)] focus:outline-none"
               />
               <button
                 type="button"
                 disabled={!newFormSubDraft.title.trim()}
                 onClick={handleAddSubtaskToNewForm}
-                className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-[#EEF2FF] px-2.5 py-1.5 text-xs font-semibold text-[#4258E8] hover:bg-[#4258E8] hover:text-white disabled:opacity-40 transition"
+                className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-[var(--theme-panel)] px-2.5 py-1.5 text-xs font-semibold text-[var(--theme-accent)] hover:bg-[var(--theme-accent)] hover:text-white disabled:opacity-40 transition"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {tr(lang, 'เพิ่มงานย่อย', 'Add')}
@@ -1875,7 +1875,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div>
               {newTask.startDate && newTask.dueDate && newTask.dueDate < newTask.startDate && (
-                <span className="text-[11px] font-medium text-[#EC2873]">
+                <span className="text-[11px] font-medium text-[#E11D48]">
                   * {tr(lang, 'กำหนดส่งอยู่ก่อนวันที่เริ่ม', 'Due date is before start date')}
                 </span>
               )}
@@ -1890,7 +1890,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-[#4258E8] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#3448D4]"
+                className="rounded-xl bg-[var(--theme-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--theme-sidebar)]"
               >
                 {tr(lang, 'บันทึกงาน', 'Save Task')}
               </button>
@@ -2104,8 +2104,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       }}
                       className={`flex min-h-[220px] flex-col rounded-2xl border p-2.5 backdrop-blur-xs transition ${
                         isOver
-                          ? 'border-2 border-dashed border-[#4258E8] bg-[#E8EFFF]/90 shadow-inner'
-                          : 'border-white/85 bg-[#F2F5FE]/70'
+                          ? 'border-2 border-dashed border-[var(--theme-accent)] bg-[var(--theme-panel)]/90 shadow-inner'
+                          : 'border-white/85 bg-[#F8FAFC]/70'
                       }`}
                     >
                       <div className="mb-3 flex items-center justify-between px-1">
@@ -2122,7 +2122,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                           <div
                             className={`rounded-xl border border-dashed p-4 text-center text-xs transition ${
                               isOver
-                                ? 'border-[#4258E8] bg-white/80 font-semibold text-[#4258E8]'
+                                ? 'border-[var(--theme-accent)] bg-white/80 font-semibold text-[var(--theme-accent)]'
                                 : 'border-slate-300 bg-white/50 text-slate-400'
                             }`}
                           >
@@ -2134,7 +2134,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                           <>
                             {col.colTasks.map(renderTaskCard)}
                             {isOver && (
-                              <div className="rounded-xl border-2 border-dashed border-[#4258E8]/60 bg-white/70 p-2.5 text-center text-[11px] font-semibold text-[#4258E8]">
+                              <div className="rounded-xl border-2 border-dashed border-[var(--theme-accent)]/60 bg-white/70 p-2.5 text-center text-[11px] font-semibold text-[var(--theme-accent)]">
                                 {tr(lang, `วางเพื่อย้ายไป "${col.label}"`, `Drop to move to "${col.label}"`)}
                               </div>
                             )}
@@ -2160,14 +2160,14 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                                 }
                               }}
                               placeholder={tr(lang, 'พิมพ์ชื่องานแล้วกด Enter...', 'Task title + Enter...')}
-                              className="w-full rounded-xl border border-[#111C22]/30 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#4F81FF] focus:outline-none"
+                              className="w-full rounded-xl border border-[#111C22]/30 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-accent)] focus:outline-none"
                             />
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
                                 disabled={savingQuickAdd || !quickAddTitle.trim()}
                                 onClick={() => void handleQuickAddBoardTask(col.quickAddPayload)}
-                                className="flex-1 rounded-full bg-[#4F81FF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#3B6DF0] disabled:opacity-40"
+                                className="flex-1 rounded-full bg-[var(--theme-accent)] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[var(--theme-sidebar)] disabled:opacity-40"
                               >
                                 {savingQuickAdd
                                   ? tr(lang, 'กำลังบันทึก...', 'Saving...')
@@ -2308,7 +2308,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 }}
                 className={`soft-card p-4 transition ${
                   isOver
-                    ? 'border-2 border-dashed border-[#4258E8] bg-[#EEF4FF]/90 ring-2 ring-[#4258E8]/20'
+                    ? 'border-2 border-dashed border-[var(--theme-accent)] bg-[var(--theme-panel)]/90 ring-2 ring-[var(--theme-accent)]/20'
                     : ''
                 }`}
               >
@@ -2317,12 +2317,12 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     <h3 className="text-sm font-bold text-[#1B223C]">{phase.label}</h3>
                     <p className="text-xs text-slate-400">{phase.description}</p>
                   </div>
-                  <span className="rounded-xl bg-[#EEF2FF] px-3 py-1 text-xs font-bold text-[#4258E8]">
+                  <span className="rounded-xl bg-[var(--theme-panel)] px-3 py-1 text-xs font-bold text-[var(--theme-accent)]">
                     {tr(lang, `เสร็จ ${doneCount}/${pTasks.length}`, `Done ${doneCount}/${pTasks.length}`)}
                   </span>
                 </div>
                 {pTasks.length === 0 ? (
-                  <p className={`text-xs ${isOver ? 'font-semibold text-[#4258E8]' : 'text-slate-400'}`}>
+                  <p className={`text-xs ${isOver ? 'font-semibold text-[var(--theme-accent)]' : 'text-slate-400'}`}>
                     {isOver
                       ? tr(lang, `วางที่นี่เพื่อย้ายเข้าเฟส "${phase.shortLabel}"`, `Drop to move to "${phase.shortLabel}"`)
                       : tr(lang, 'ยังไม่มีงานในเฟสนี้ — ลากการ์ดมาวางได้', 'No tasks yet — drag a card here')}
@@ -2356,7 +2356,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         )}
                       </p>
                     </div>
-                    <span className="rounded-xl bg-[#EEF2FF] px-3 py-1 text-xs font-bold text-[#4258E8]">
+                    <span className="rounded-xl bg-[var(--theme-panel)] px-3 py-1 text-xs font-bold text-[var(--theme-accent)]">
                       {tr(lang, `เสร็จ ${doneCount}/${unassigned.length}`, `Done ${doneCount}/${unassigned.length}`)}
                     </span>
                   </div>
@@ -2433,7 +2433,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                     editForm.status === 'done'
                       ? 'border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                      : 'border-[#E2DFEE] bg-white text-slate-900 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
+                      : 'border-[#E2E8F0] bg-white text-slate-900 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
                   }`}
                 >
                   <span
@@ -2465,7 +2465,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition ${
                     editForm.isMilestone
                       ? 'border-amber-400 bg-amber-50 text-amber-700'
-                      : 'border-[#E2DFEE] bg-white text-slate-500 hover:border-amber-400 hover:text-amber-700'
+                      : 'border-[#E2E8F0] bg-white text-slate-500 hover:border-amber-400 hover:text-amber-700'
                   }`}
                 >
                   <Diamond
@@ -2491,7 +2491,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition ${
                     liveEditingTask?.approvalStatus && liveEditingTask.approvalStatus !== 'none'
                       ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
-                      : 'border-[#E2DFEE] bg-white text-slate-500 hover:border-indigo-400 hover:text-indigo-700'
+                      : 'border-[#E2E8F0] bg-white text-slate-500 hover:border-indigo-400 hover:text-indigo-700'
                   }`}
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
@@ -3109,7 +3109,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               </div>
 
               {editForm.startDate && editForm.dueDate && editForm.dueDate < editForm.startDate && (
-                <p className="text-[11px] font-medium text-[#EC2873]">
+                <p className="text-[11px] font-medium text-[#E11D48]">
                   * {tr(lang, 'กำหนดส่งอยู่ก่อนวันที่เริ่ม', 'Due date is before start date')}
                 </p>
               )}
@@ -3155,7 +3155,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                           {tr(lang, 'เลือกจากกล่องเอกสาร', 'From File Vault')}
                         </button>
                       )}
-                      <label className="cursor-pointer inline-flex items-center gap-1 rounded-full border border-[#E2DFEE] bg-white px-3 py-1 text-[11px] font-semibold text-slate-900 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition">
+                      <label className="cursor-pointer inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-[11px] font-semibold text-slate-900 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition">
                         <Upload className="h-3 w-3" />
                         {tr(lang, 'อัปโหลดไฟล์/รูป', 'Upload File')}
                         <input
@@ -3637,7 +3637,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingTask(null)}
-                  className="rounded-full border border-[#E2DFEE] bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  className="rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   {tr(lang, 'ยกเลิก', 'Cancel')}
                 </button>

@@ -251,11 +251,11 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                 onDrop={(e) => void handleDrop(e)}
                 className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition ${
                   isDragging
-                    ? 'border-[#4361EE] bg-[#EEF2FF]'
-                    : 'border-slate-200 bg-[#F8FAFF] hover:border-blue-300'
+                    ? 'border-[var(--theme-accent)] bg-[var(--theme-panel)]'
+                    : 'border-slate-200 bg-[#F8FAFC] hover:border-blue-300'
                 }`}
               >
-                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF2FF] text-[#4361EE]">
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--theme-panel)] text-[var(--theme-accent)]">
                   {parsingFiles ? (
                     <Loader2 className="h-6 w-6 animate-spin" />
                   ) : (
@@ -272,7 +272,7 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                   type="button"
                   disabled={parsingFiles}
                   onClick={() => void handlePickFiles()}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#4361EE] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#3451D1] disabled:opacity-50"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[var(--theme-accent)] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[var(--theme-sidebar)] disabled:opacity-50"
                 >
                   <FileUp className="h-4 w-4" />
                   {tr(lang, 'เลือกไฟล์จากเครื่อง', 'Choose Files')}
@@ -291,7 +291,7 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                         type="checkbox"
                         checked={saveImportedToVault}
                         onChange={(e) => setSaveImportedToVault(e.target.checked)}
-                        className="accent-[#4361EE]"
+                        className="accent-[var(--theme-accent)]"
                       />
                       บันทึกไฟล์เหล่านี้เข้าคลังเอกสารโปรเจ็คด้วย
                     </label>
@@ -300,10 +300,10 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                     {importedFiles.map((f, idx) => (
                       <div
                         key={`${f.fileName}-${idx}`}
-                        className="flex items-center justify-between rounded-xl border border-slate-100 bg-[#F8FAFF] px-3.5 py-2.5"
+                        className="flex items-center justify-between rounded-xl border border-slate-100 bg-[#F8FAFC] px-3.5 py-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <FileText className="h-4 w-4 shrink-0 text-[#4361EE]" />
+                          <FileText className="h-4 w-4 shrink-0 text-[var(--theme-accent)]" />
                           <div className="min-w-0">
                             <div className="truncate text-xs font-bold text-slate-800">
                               {f.fileName}
@@ -345,8 +345,8 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                           onClick={() => toggleExistingDoc(doc.id)}
                           className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
                             active
-                              ? 'border-[#4361EE] bg-[#4361EE] text-white'
-                              : 'border-slate-200 bg-[#F8FAFF] text-slate-600 hover:border-blue-300'
+                              ? 'border-[var(--theme-accent)] bg-[var(--theme-accent)] text-white'
+                              : 'border-slate-200 bg-[#F8FAFC] text-slate-600 hover:border-blue-300'
                           }`}
                         >
                           {active ? '✓ ' : '+ '}
@@ -395,7 +395,7 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                     type="checkbox"
                     checked={applyProfile}
                     onChange={(e) => setApplyProfile(e.target.checked)}
-                    className="h-4 w-4 accent-[#4361EE]"
+                    className="h-4 w-4 accent-[var(--theme-accent)]"
                   />
                   <span className="text-xs font-bold text-slate-800">
                     1. อัปเดตข้อมูลโปรเจ็ค (Project Profile)
@@ -416,13 +416,13 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                       type="checkbox"
                       checked={applyTasks}
                       onChange={(e) => setApplyTasks(e.target.checked)}
-                      className="h-4 w-4 accent-[#4361EE]"
+                      className="h-4 w-4 accent-[var(--theme-accent)]"
                     />
                     <span className="text-xs font-bold text-slate-800">
                       2. สร้างแผนงานลงบอร์ด Kanban & Roadmap ({selectedTaskIndexes.length}/{plan.suggestedTasks.length} งาน)
                     </span>
                   </span>
-                  <Layers className="h-4 w-4 text-[#4361EE]" />
+                  <Layers className="h-4 w-4 text-[var(--theme-accent)]" />
                 </label>
 
                 {applyTasks && (
@@ -430,17 +430,17 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                     {plan.suggestedTasks.map((t, idx) => (
                       <label
                         key={idx}
-                        className="flex items-start gap-2 rounded-xl border border-slate-100 bg-[#F8FAFF] p-2.5 cursor-pointer hover:border-blue-200"
+                        className="flex items-start gap-2 rounded-xl border border-slate-100 bg-[#F8FAFC] p-2.5 cursor-pointer hover:border-blue-200"
                       >
                         <input
                           type="checkbox"
                           checked={selectedTaskIndexes.includes(idx)}
                           onChange={() => toggleTaskIdx(idx)}
-                          className="mt-0.5 accent-[#4361EE]"
+                          className="mt-0.5 accent-[var(--theme-accent)]"
                         />
                         <div className="min-w-0 flex-1 text-xs">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded bg-[#EEF2FF] px-1.5 py-0.5 text-[10px] font-bold text-[#3B5BDB]">
+                            <span className="rounded bg-[var(--theme-panel)] px-1.5 py-0.5 text-[10px] font-bold text-[#3B5BDB]">
                               {t.phase}
                             </span>
                             <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-700">
@@ -472,7 +472,7 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
                   type="checkbox"
                   checked={saveSummaryDoc}
                   onChange={(e) => setSaveSummaryDoc(e.target.checked)}
-                  className="h-4 w-4 accent-[#4361EE]"
+                  className="h-4 w-4 accent-[var(--theme-accent)]"
                 />
                 <span className="text-xs font-bold text-slate-800">
                   3. บันทึกเอกสารสรุปผลการวิเคราะห์และความเสี่ยงลงคลังเอกสารโปรเจ็ค
@@ -483,7 +483,7 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-slate-100 bg-[#F8FAFF] px-6 py-3.5">
+        <div className="flex items-center justify-between border-t border-slate-100 bg-[#F8FAFC] px-6 py-3.5">
           {plan ? (
             <button
               type="button"

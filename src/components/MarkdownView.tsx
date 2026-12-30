@@ -23,8 +23,8 @@ async function loadMermaid() {
       themeVariables: {
         primaryColor: '#EEF2FF',
         primaryTextColor: '#1E3A8A',
-        primaryBorderColor: '#4361EE',
-        lineColor: '#4361EE',
+        primaryBorderColor: '#1E3A5F',
+        lineColor: '#1D4ED8',
         secondaryColor: '#ECFDF5',
         tertiaryColor: '#FFF7ED',
         fontFamily: "'Segoe UI', 'Noto Sans Thai', sans-serif",
