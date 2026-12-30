@@ -56,7 +56,16 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(text || `HTTP ${res.status} (${url})`);
+    let message = text || `HTTP ${res.status} (${url})`;
+    try {
+      const parsed = JSON.parse(text) as { error?: string };
+      if (parsed?.error) message = parsed.error;
+    } catch {
+      // keep raw text
+    }
+    const err = new Error(message) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return (await res.json()) as T;
 }
@@ -355,11 +364,17 @@ function createRemoteApiBridge(): VoxPilotBridge {
           window.open(externalUrl, '_blank', 'noopener,noreferrer');
           return;
         }
-        window.open(
-          `/api/files/${encodeURIComponent(fileId)}/download?inline=1`,
-          '_blank',
-          'noopener,noreferrer'
-        );
+        const headers: Record<string, string> = {};
+        const token = getStoredAuthToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}/download?inline=1`, {
+          headers,
+        });
+        if (!res.ok) throw new Error(`Preview failed (${res.status})`);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
       },
       delete: async (fileId) => {
         const res = await apiJson<{ deleted: boolean }>(
@@ -405,7 +420,10 @@ function createRemoteApiBridge(): VoxPilotBridge {
     db: {
       getInfo: () => apiJson('/api/db/info'),
       backup: async () => {
-        const res = await fetch('/api/db/backup');
+        const headers: Record<string, string> = {};
+        const token = getStoredAuthToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch('/api/db/backup', { headers });
         if (!res.ok) throw new Error(`Backup failed (${res.status})`);
         const blob = await res.blob();
         const disp = res.headers.get('Content-Disposition') || '';

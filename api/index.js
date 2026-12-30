@@ -4591,9 +4591,21 @@ var PostgresProjectDatabase = class {
     };
   }
   async createProject(input) {
+    const cleanName = (input.name ?? "").trim();
+    if (!cleanName) {
+      const err = new Error("Project name is required");
+      err.statusCode = 400;
+      throw err;
+    }
     const id = makeId("prj");
     const now = nowIso();
-    const cleanCode = input.code.trim().toUpperCase() || input.name.replace(/[^A-Za-z0-9ก-๙]/g, "").slice(0, 6).toUpperCase() || "PRJ";
+    const rawCode = (input.code ?? "").trim().toUpperCase();
+    const cleanCode = rawCode || cleanName.replace(/[^A-Za-z0-9ก-๙]/g, "").slice(0, 6).toUpperCase() || "PRJ";
+    const cleanCategory = input.category || "general";
+    const cleanDescription = (input.description ?? "").trim();
+    const cleanClientName = (input.clientName ?? "").trim();
+    const cleanTargetGoLive = (input.targetGoLive ?? "").trim();
+    const cleanTechStack = (input.techStack ?? "").trim();
     let tpl;
     if (input.templateId) {
       const templates = await this.listTemplates();
@@ -4611,14 +4623,14 @@ var PostgresProjectDatabase = class {
        ) VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,$12,'','teams','[]',$13,$13)`,
       [
         id,
-        input.name.trim(),
+        cleanName,
         cleanCode,
-        input.category,
+        cleanCategory,
         initialPhaseId,
-        input.description.trim(),
-        input.clientName.trim(),
-        input.targetGoLive.trim(),
-        input.techStack.trim(),
+        cleanDescription,
+        cleanClientName,
+        cleanTargetGoLive,
+        cleanTechStack,
         JSON.stringify(initialPhases),
         JSON.stringify(initialFields),
         JSON.stringify(initialRules),
@@ -5200,6 +5212,12 @@ var PostgresProjectDatabase = class {
     return true;
   }
   // === Team Users & Roles (Admin / Member / Viewer) ===
+  async hasUsers() {
+    const rows = await this.queryAll(
+      "SELECT EXISTS (SELECT 1 FROM users) AS has_users"
+    );
+    return Boolean(rows[0]?.has_users);
+  }
   async listUsers() {
     const rows = await this.queryAll("SELECT * FROM users ORDER BY created_at ASC");
     return rows.map((r) => ({
@@ -5257,11 +5275,16 @@ var PostgresProjectDatabase = class {
       const b = await this.getProjectBundle(p.id);
       if (b) bundles.push(b);
     }
+    const rawSettings = await this.getSettings();
     const payload = {
       exportedAt: nowIso(),
       engine: "postgres",
       database: this.getPath(),
-      settings: await this.getSettings(),
+      settings: {
+        ...rawSettings,
+        geminiApiKey: "",
+        openaiApiKey: ""
+      },
       templates: await this.listTemplates(),
       bundles
     };
@@ -6592,8 +6615,31 @@ function verifyPassword(password, storedHash) {
   if (derived.length !== keyBuf.length) return false;
   return import_node_crypto3.default.timingSafeEqual(derived, keyBuf);
 }
-var TOKEN_SECRET = process.env.PM_AUTH_SECRET || import_node_crypto3.default.createHash("sha256").update(import_node_os.default.hostname() + "_project_hub_secret").digest("hex");
+var MASK_PREFIX = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+function maskApiKey(key) {
+  const clean = (key ?? "").trim();
+  if (!clean) return "";
+  if (clean.length <= 6) return MASK_PREFIX;
+  return `${MASK_PREFIX}${clean.slice(-4)}`;
+}
+function isMaskedApiKey(value) {
+  return typeof value === "string" && value.trim().startsWith(MASK_PREFIX);
+}
+function sanitizeSettingsForClient(settings) {
+  return {
+    ...settings,
+    geminiApiKey: maskApiKey(settings.geminiApiKey),
+    openaiApiKey: maskApiKey(settings.openaiApiKey)
+  };
+}
+function resolveTokenSecret() {
+  const explicit = (process.env.PM_AUTH_SECRET || "").trim();
+  if (explicit) return explicit;
+  const entropy = (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.SUPABASE_DB_URL || `${import_node_os.default.hostname()}_${import_node_os.default.userInfo().username}`).trim();
+  return import_node_crypto3.default.createHash("sha256").update(`${entropy}|project-hub-auth-v1`).digest("hex");
+}
 function signAuthToken(user) {
+  const secret = resolveTokenSecret();
   const payload = Buffer.from(
     JSON.stringify({
       id: user.id,
@@ -6603,15 +6649,20 @@ function signAuthToken(user) {
       exp: Date.now() + 30 * 24 * 60 * 60 * 1e3
     })
   ).toString("base64url");
-  const sig = import_node_crypto3.default.createHmac("sha256", TOKEN_SECRET).update(payload).digest("base64url");
+  const sig = import_node_crypto3.default.createHmac("sha256", secret).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
 function verifyAuthToken(token) {
   if (!token) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
-  const expected = import_node_crypto3.default.createHmac("sha256", TOKEN_SECRET).update(payload).digest("base64url");
-  if (sig !== expected) return null;
+  const secret = resolveTokenSecret();
+  const expected = import_node_crypto3.default.createHmac("sha256", secret).update(payload).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !import_node_crypto3.default.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
   try {
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8"));
     if (parsed.exp && Date.now() > parsed.exp) return null;
@@ -6787,17 +6838,61 @@ function createApiRequestHandler(opts) {
     "/api/docs/analyze",
     "/api/docs/export-html"
   ]);
+  const PUBLIC_API_ROUTES = /* @__PURE__ */ new Set([
+    "/api/health",
+    "/api/auth/me",
+    "/api/auth/login",
+    "/api/auth/register",
+    "/api/share/info"
+  ]);
+  const allowedOrigins = new Set(
+    (process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean)
+  );
+  let cachedHasUsers = null;
+  const checkHasUsers = async () => {
+    if (!isTeamAuthDb(db)) return false;
+    const now = Date.now();
+    if (cachedHasUsers && cachedHasUsers.expiresAt > now) {
+      return cachedHasUsers.value;
+    }
+    const exists = typeof db.hasUsers === "function" ? await db.hasUsers() : (await db.listUsers()).length > 0;
+    cachedHasUsers = { value: exists, expiresAt: now + 5e3 };
+    return exists;
+  };
+  const invalidateHasUsersCache = () => {
+    cachedHasUsers = null;
+  };
   return async (req, res) => {
     try {
       const method = req.method ?? "GET";
-      const urlObj = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+      const host = String(req.headers.host ?? "localhost");
+      const urlObj = new URL(req.url ?? "/", `http://${host}`);
       let pathname = "/";
       try {
         pathname = decodeURIComponent(urlObj.pathname);
       } catch {
         return sendJson(res, 400, { error: "Malformed URL path" });
       }
-      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("X-Frame-Options", "SAMEORIGIN");
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+      const origin = String(req.headers.origin ?? "").trim();
+      if (origin) {
+        let originAllowed = allowedOrigins.has(origin);
+        if (!originAllowed) {
+          try {
+            const originUrl = new URL(origin);
+            const isLocalhost = originUrl.hostname === "localhost" || originUrl.hostname === "127.0.0.1";
+            originAllowed = originUrl.host === host || isLocalhost;
+          } catch {
+            originAllowed = false;
+          }
+        }
+        if (originAllowed) {
+          res.setHeader("Access-Control-Allow-Origin", origin);
+          res.setHeader("Vary", "Origin");
+        }
+      }
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
       res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-PM-ReadOnly, Authorization");
       if (method === "OPTIONS") {
@@ -6809,11 +6904,11 @@ function createApiRequestHandler(opts) {
         const authHeader = String(req.headers.authorization ?? "");
         const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
         const currentUser = verifyAuthToken(bearerToken);
+        const hasUsers = await checkHasUsers();
         if (method === "GET" && pathname === "/api/auth/me") {
-          const users = isTeamAuthDb(db) ? await db.listUsers() : [];
           return sendJson(res, 200, {
             user: currentUser,
-            hasUsers: users.length > 0,
+            hasUsers,
             dbEngine
           });
         }
@@ -6878,10 +6973,16 @@ function createApiRequestHandler(opts) {
             createdAt: created.createdAt
           };
           const token = existingUsers.length === 0 ? signAuthToken(user) : void 0;
+          invalidateHasUsersCache();
           return sendJson(res, 201, { ok: true, user, token });
         }
         if (method === "GET" && pathname === "/api/auth/users") {
           if (!isTeamAuthDb(db)) return sendJson(res, 200, []);
+          if (hasUsers && currentUser?.role !== "admin") {
+            return sendJson(res, currentUser ? 403 : 401, {
+              error: currentUser ? "Admin role required" : "Authentication required"
+            });
+          }
           const users = await db.listUsers();
           return sendJson(
             res,
@@ -6899,9 +7000,10 @@ function createApiRequestHandler(opts) {
         if (method === "DELETE" && deleteUserMatch) {
           if (!isTeamAuthDb(db)) return sendJson(res, 200, { deleted: false });
           if (currentUser?.role !== "admin") {
-            return sendJson(res, 403, { error: "Admin role required" });
+            return sendJson(res, currentUser ? 403 : 401, { error: "Admin role required" });
           }
           const deleted = await db.deleteUser(deleteUserMatch[1]);
+          invalidateHasUsersCache();
           return sendJson(res, 200, { deleted });
         }
         if (method === "GET" && pathname === "/api/events") {
@@ -6925,13 +7027,16 @@ function createApiRequestHandler(opts) {
           if (opts.getShareInfo) {
             return sendJson(res, 200, opts.getShareInfo());
           }
-          const origin = req.headers.host ? `https://${req.headers.host}` : "";
+          const origin2 = req.headers.host ? `https://${req.headers.host}` : "";
           return sendJson(res, 200, {
             isWebMode: true,
-            localUrl: origin,
-            networkUrls: origin ? [origin] : [],
+            localUrl: origin2,
+            networkUrls: origin2 ? [origin2] : [],
             onlineCount: 1
           });
+        }
+        if (hasUsers && !PUBLIC_API_ROUTES.has(pathname) && !currentUser) {
+          return sendJson(res, 401, { error: "Authentication required. Please sign in." });
         }
         const isMutation = method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
         const isReportPost = /^\/api\/projects\/[^/]+\/report$/.test(pathname);
@@ -6951,7 +7056,19 @@ function createApiRequestHandler(opts) {
         }
         if (method === "POST" && pathname === "/api/projects") {
           const input = await readJsonBody(req);
-          const created = await db.createProject(input);
+          if (!input.name || !String(input.name).trim()) {
+            return sendJson(res, 400, { error: "Project name is required" });
+          }
+          const created = await db.createProject({
+            ...input,
+            name: String(input.name).trim(),
+            code: String(input.code ?? "").trim(),
+            category: input.category || "general",
+            description: String(input.description ?? ""),
+            clientName: String(input.clientName ?? ""),
+            targetGoLive: String(input.targetGoLive ?? ""),
+            techStack: String(input.techStack ?? "")
+          });
           broadcastEvent({ type: "sync", reason: "projects:create", projectId: created.project.id });
           return sendJson(res, 201, created);
         }
@@ -7043,6 +7160,9 @@ function createApiRequestHandler(opts) {
             return sendJson(res, 200, updated);
           }
           if (method === "DELETE") {
+            if (hasUsers && currentUser?.role !== "admin") {
+              return sendJson(res, 403, { error: "Admin role required to delete projects" });
+            }
             const deleted = await db.deleteProject(projectMatch[1]);
             broadcastEvent({ type: "sync", reason: "projects:delete", projectId: projectMatch[1] });
             return sendJson(res, 200, { deleted });
@@ -7355,16 +7475,32 @@ ${tasksMd || "-"}
           return sendJson(res, 200, { cleared: await db.clearAiMessages(aiClearMatch[1]) });
         }
         if (method === "GET" && pathname === "/api/settings") {
-          return sendJson(res, 200, await db.getSettings());
+          return sendJson(res, 200, sanitizeSettingsForClient(await db.getSettings()));
         }
         if (method === "PUT" && pathname === "/api/settings") {
           const partial = await readJsonBody(req);
-          return sendJson(res, 200, await db.saveSettings(partial));
+          const keys = Object.keys(partial);
+          const isLanguageOnly = keys.length === 1 && keys[0] === "language";
+          if (hasUsers && !isLanguageOnly && currentUser?.role !== "admin") {
+            return sendJson(res, 403, { error: "Admin role required to update AI settings" });
+          }
+          const sanitizedPartial = { ...partial };
+          if (isMaskedApiKey(sanitizedPartial.geminiApiKey)) {
+            delete sanitizedPartial.geminiApiKey;
+          }
+          if (isMaskedApiKey(sanitizedPartial.openaiApiKey)) {
+            delete sanitizedPartial.openaiApiKey;
+          }
+          const saved = await db.saveSettings(sanitizedPartial);
+          return sendJson(res, 200, sanitizeSettingsForClient(saved));
         }
         if (method === "GET" && pathname === "/api/db/info") {
           return sendJson(res, 200, { dbPath: db.getPath(), dbEngine });
         }
         if (method === "GET" && pathname === "/api/db/backup") {
+          if (hasUsers && currentUser?.role !== "admin") {
+            return sendJson(res, 403, { error: "Admin role required to export database backups" });
+          }
           if (isTeamAuthDb(db)) {
             const jsonBuf = await db.exportJsonBackupBuffer();
             const fileName2 = `project-management-${dbEngine}-backup-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;

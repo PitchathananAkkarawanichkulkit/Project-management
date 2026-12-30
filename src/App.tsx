@@ -336,17 +336,34 @@ export function App() {
   const loadAll = useCallback(async (preferredProjectId?: string | null) => {
     setLoadError(null);
     try {
-      const [list, loadedSettings, dbInfo, crossTasks, tpls, auth] = await Promise.all([
-        window.voxpilot.projects.list(),
-        window.voxpilot.settings.get(),
-        window.voxpilot.db.getInfo(),
-        window.voxpilot.tasks.listAll().catch(() => [] as CrossProjectTask[]),
-        window.voxpilot.templates.list().catch(() => [] as ProjectTemplate[]),
+      const [dbInfo, auth] = await Promise.all([
+        window.voxpilot.db.getInfo().catch(() => ({ dbPath: '', dbEngine: 'sqlite' as const })),
         window.voxpilot.auth
           ? window.voxpilot.auth.getStatus().catch(
               () => ({ user: null, hasUsers: false, dbEngine: 'sqlite' }) as AuthStatus
             )
           : Promise.resolve({ user: null, hasUsers: false, dbEngine: 'sqlite' } as AuthStatus),
+      ]);
+      setDbPath(dbInfo.dbPath);
+      setAuthStatus(auth);
+      if (auth.user?.displayName) {
+        setMyName(auth.user.displayName);
+      }
+
+      // If team auth is active and user is not signed in yet, show clean Login Gate
+      if (auth.hasUsers && !auth.user) {
+        setProjects([]);
+        setBundle(null);
+        setAllTasks([]);
+        setSavedTemplates([]);
+        return;
+      }
+
+      const [list, loadedSettings, crossTasks, tpls] = await Promise.all([
+        window.voxpilot.projects.list(),
+        window.voxpilot.settings.get(),
+        window.voxpilot.tasks.listAll().catch(() => [] as CrossProjectTask[]),
+        window.voxpilot.templates.list().catch(() => [] as ProjectTemplate[]),
       ]);
       setProjects(list);
       setSettings((prev) => {
@@ -363,13 +380,8 @@ export function App() {
           language: localLang ?? loadedSettings.language,
         };
       });
-      setDbPath(dbInfo.dbPath);
       setAllTasks(crossTasks);
       setSavedTemplates(tpls);
-      setAuthStatus(auth);
-      if (auth.user?.displayName) {
-        setMyName(auth.user.displayName);
-      }
 
       const targetId =
         preferredProjectId && list.some((p) => p.id === preferredProjectId)
@@ -384,6 +396,11 @@ export function App() {
         setBundle(null);
       }
     } catch (err) {
+      const status = (err as { status?: number })?.status;
+      if (status === 401) {
+        setShowAuthModal(true);
+        return;
+      }
       setLoadError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
@@ -1787,6 +1804,35 @@ export function App() {
             <div className="flex h-full items-center justify-center text-sm text-slate-500">
               {tr(lang, 'กำลังโหลดฐานข้อมูล...', 'Loading database...')}
             </div>
+          ) : authStatus.hasUsers && !authStatus.user ? (
+            <div className="soft-card flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+              <div
+                style={{ backgroundColor: 'var(--theme-sidebar)' }}
+                className="flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-sm"
+              >
+                <Shield className="h-6 w-6" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {tr(lang, 'กรุณาเข้าสู่ระบบเพื่อเข้าถึงข้อมูลทีม', 'Sign in to access your team workspace')}
+                </h2>
+                <p className="max-w-md text-xs text-slate-500">
+                  {tr(
+                    lang,
+                    'ระบบเปิดใช้งานการยืนยันตัวตนแล้ว กรุณาลงชื่อเข้าใช้ด้วยบัญชีสมาชิกทีมของคุณเพื่อดูหรือแก้ไขโปรเจ็ค',
+                    'Team authentication is enabled. Please sign in with your team account to view or edit projects.'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(true)}
+                className="theme-btn-primary inline-flex items-center gap-2 rounded-lg px-6 py-2.5 text-xs font-semibold shadow-sm transition"
+              >
+                <Shield className="h-4 w-4" />
+                {tr(lang, 'เข้าสู่ระบบ (Sign In)', 'Sign In')}
+              </button>
+            </div>
           ) : loadError ? (
             <div className="soft-card flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
               <AlertTriangle className="h-10 w-10 text-rose-600" />
@@ -2358,6 +2404,8 @@ export function App() {
           onAuthChanged={(next) => {
             setAuthStatus(next);
             if (next.user?.displayName) handleChangeMyName(next.user.displayName);
+            setLoading(true);
+            void loadAll(selectedProjectId);
           }}
         />
       )}

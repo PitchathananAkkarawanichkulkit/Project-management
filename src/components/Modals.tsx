@@ -539,8 +539,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [detectingModels, setDetectingModels] = useState(false);
   const [liveGeminiModels, setLiveGeminiModels] = useState<string[]>([]);
 
+  const isGeminiKeyMasked = form.geminiApiKey.trim().startsWith('••••');
+  const isOpenaiKeyMasked = form.openaiApiKey.trim().startsWith('••••');
+
   const handleDetectModels = async () => {
-    if (!form.geminiApiKey.trim() || detectingModels) return;
+    if (!form.geminiApiKey.trim() || isGeminiKeyMasked || detectingModels) return;
     setDetectingModels(true);
     setMessage(null);
     try {
@@ -726,6 +729,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) => setForm({ ...form, geminiApiKey: e.target.value })}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:border-[#4361EE] focus:outline-none"
                 />
+                {isGeminiKeyMasked && (
+                  <p className="mt-1 text-[10.5px] font-medium text-emerald-700">
+                    {tr(
+                      lang,
+                      '✓ บันทึก Key ไว้แล้วอย่างปลอดภัยบนเซิร์ฟเวอร์ (เว้นไว้หากไม่ต้องการเปลี่ยน)',
+                      '✓ Key is saved securely on server (leave as-is to keep current key)'
+                    )}
+                  </p>
+                )}
               </div>
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -734,7 +746,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </label>
                   <button
                     type="button"
-                    disabled={!form.geminiApiKey.trim() || detectingModels}
+                    disabled={!form.geminiApiKey.trim() || isGeminiKeyMasked || detectingModels}
                     onClick={() => void handleDetectModels()}
                     className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-600 hover:border-slate-400 disabled:opacity-40"
                   >
@@ -793,6 +805,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) => setForm({ ...form, openaiApiKey: e.target.value })}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:border-[#4361EE] focus:outline-none"
                 />
+                {isOpenaiKeyMasked && (
+                  <p className="mt-1 text-[10.5px] font-medium text-emerald-700">
+                    {tr(
+                      lang,
+                      '✓ บันทึก Key ไว้แล้วอย่างปลอดภัยบนเซิร์ฟเวอร์ (เว้นไว้หากไม่ต้องการเปลี่ยน)',
+                      '✓ Key is saved securely on server (leave as-is to keep current key)'
+                    )}
+                  </p>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>

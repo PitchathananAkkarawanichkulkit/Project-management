@@ -471,15 +471,27 @@ export class PostgresProjectDatabase {
   }
 
   async createProject(input: CreateProjectInput): Promise<ProjectDetailBundle> {
+    const cleanName = (input.name ?? '').trim();
+    if (!cleanName) {
+      const err = new Error('Project name is required') as Error & { statusCode?: number };
+      err.statusCode = 400;
+      throw err;
+    }
     const id = makeId('prj');
     const now = nowIso();
+    const rawCode = (input.code ?? '').trim().toUpperCase();
     const cleanCode =
-      input.code.trim().toUpperCase() ||
-      input.name
+      rawCode ||
+      cleanName
         .replace(/[^A-Za-z0-9ก-๙]/g, '')
         .slice(0, 6)
         .toUpperCase() ||
       'PRJ';
+    const cleanCategory = (input.category || 'general') as ProjectCategory;
+    const cleanDescription = (input.description ?? '').trim();
+    const cleanClientName = (input.clientName ?? '').trim();
+    const cleanTargetGoLive = (input.targetGoLive ?? '').trim();
+    const cleanTechStack = (input.techStack ?? '').trim();
 
     let tpl: ProjectTemplate | undefined;
     if (input.templateId) {
@@ -508,14 +520,14 @@ export class PostgresProjectDatabase {
        ) VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,$12,'','teams','[]',$13,$13)`,
       [
         id,
-        input.name.trim(),
+        cleanName,
         cleanCode,
-        input.category,
+        cleanCategory,
         initialPhaseId,
-        input.description.trim(),
-        input.clientName.trim(),
-        input.targetGoLive.trim(),
-        input.techStack.trim(),
+        cleanDescription,
+        cleanClientName,
+        cleanTargetGoLive,
+        cleanTechStack,
         JSON.stringify(initialPhases),
         JSON.stringify(initialFields),
         JSON.stringify(initialRules),
@@ -1162,6 +1174,13 @@ export class PostgresProjectDatabase {
   }
 
   // === Team Users & Roles (Admin / Member / Viewer) ===
+  async hasUsers(): Promise<boolean> {
+    const rows = await this.queryAll<{ has_users: boolean }>(
+      'SELECT EXISTS (SELECT 1 FROM users) AS has_users'
+    );
+    return Boolean(rows[0]?.has_users);
+  }
+
   async listUsers(): Promise<StoredUserRecord[]> {
     const rows = await this.queryAll('SELECT * FROM users ORDER BY created_at ASC');
     return rows.map((r) => ({
@@ -1228,11 +1247,16 @@ export class PostgresProjectDatabase {
       const b = await this.getProjectBundle(p.id);
       if (b) bundles.push(b);
     }
+    const rawSettings = await this.getSettings();
     const payload = {
       exportedAt: nowIso(),
       engine: 'postgres',
       database: this.getPath(),
-      settings: await this.getSettings(),
+      settings: {
+        ...rawSettings,
+        geminiApiKey: '',
+        openaiApiKey: '',
+      },
       templates: await this.listTemplates(),
       bundles,
     };

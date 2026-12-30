@@ -843,4 +843,199 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
     expect(html).toContain('125,000');
     expect(html).toContain('Nida');
   });
+
+  it('hardens API security: masks API keys, validates createProject payloads, sets security headers, and enforces RBAC when users exist', async () => {
+    const dbPath = createTempDbPath();
+    const handle = await startWebServer({
+      host: '127.0.0.1',
+      port: 0,
+      dbPath,
+      silent: true,
+    });
+
+    try {
+      const base = `http://127.0.0.1:${handle.port}`;
+
+      // 1. Security headers + partial createProject payload + blank name validation
+      const blankRes = await fetch(`${base}/api/projects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '   ' }),
+      });
+      expect(blankRes.status).toBe(400);
+      expect(blankRes.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(blankRes.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+
+      const partialRes = await fetch(`${base}/api/projects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Minimal Project' }),
+      });
+      expect(partialRes.status).toBe(201);
+      const partialBundle = (await partialRes.json()) as { project: { name: string } };
+      expect(partialBundle.project.name).toBe('Minimal Project');
+
+      // 2. API key masking on GET and preservation when masked placeholder is sent back on PUT
+      const saveKeyRes = await fetch(`${base}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          aiProvider: 'gemini',
+          geminiApiKey: 'AIzaSyTESTSECRETKEY1234',
+        }),
+      });
+      expect(saveKeyRes.status).toBe(200);
+      const savedMasked = (await saveKeyRes.json()) as { geminiApiKey: string };
+      expect(savedMasked.geminiApiKey).toBe('••••••••1234');
+
+      // Sending masked placeholder + language change must NOT wipe stored key
+      const langRes = await fetch(`${base}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language: 'en',
+          geminiApiKey: savedMasked.geminiApiKey,
+        }),
+      });
+      expect(langRes.status).toBe(200);
+      expect((await langRes.json()).geminiApiKey).toBe('••••••••1234');
+      expect((await handle.db.getSettings()).geminiApiKey).toBe('AIzaSyTESTSECRETKEY1234');
+    } finally {
+      await handle.close();
+    }
+
+    // 3. RBAC enforcement when team users exist (PostgreSQL auth mode)
+    const { createApiRequestHandler } = await import('../server/index');
+    const httpMod = await import('node:http');
+    const sqliteDb = new VoxPilotDatabase(createTempDbPath());
+    await sqliteDb.init();
+    const users: Array<{
+      id: string;
+      username: string;
+      displayName: string;
+      role: 'admin' | 'member' | 'viewer';
+      passwordHash: string;
+      createdAt: string;
+    }> = [];
+    const authMockDb = Object.create(sqliteDb) as VoxPilotDatabase & {
+      hasUsers: () => Promise<boolean>;
+      listUsers: () => Promise<typeof users>;
+      findUserByUsername: (u: string) => Promise<(typeof users)[number] | null>;
+      createUser: (input: {
+        username: string;
+        displayName: string;
+        role: 'admin' | 'member' | 'viewer';
+        passwordHash: string;
+      }) => Promise<(typeof users)[number]>;
+      deleteUser: (id: string) => Promise<boolean>;
+      exportJsonBackupBuffer: () => Promise<Buffer>;
+    };
+    authMockDb.hasUsers = async () => users.length > 0;
+    authMockDb.listUsers = async () => [...users];
+    authMockDb.findUserByUsername = async (u) =>
+      users.find((x) => x.username.toLowerCase() === u.trim().toLowerCase()) ?? null;
+    authMockDb.createUser = async (input) => {
+      const rec = {
+        id: `usr_${users.length + 1}`,
+        username: input.username,
+        displayName: input.displayName,
+        role: input.role,
+        passwordHash: input.passwordHash,
+        createdAt: new Date().toISOString(),
+      };
+      users.push(rec);
+      return rec;
+    };
+    authMockDb.deleteUser = async (id) => {
+      const idx = users.findIndex((u) => u.id === id);
+      if (idx >= 0) users.splice(idx, 1);
+      return idx >= 0;
+    };
+    authMockDb.exportJsonBackupBuffer = async () => Buffer.from('{}');
+
+    const handler = createApiRequestHandler({
+      db: authMockDb as never,
+      dbEngine: 'postgres',
+      isServerless: true,
+    });
+    const server = httpMod.createServer((req, res) => void handler(req, res));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      // First user automatically becomes admin
+      const regAdmin = await fetch(`${base}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'boss', displayName: 'Boss', password: 'secret' }),
+      });
+      expect(regAdmin.status).toBe(201);
+      const { token: adminToken } = (await regAdmin.json()) as { token: string };
+      expect(Boolean(adminToken)).toBe(true);
+
+      // Unauthenticated requests are rejected with 401
+      expect((await fetch(`${base}/api/projects`)).status).toBe(401);
+      expect((await fetch(`${base}/api/db/backup`)).status).toBe(401);
+      expect((await fetch(`${base}/api/auth/users`)).status).toBe(401);
+      expect((await fetch(`${base}/api/health`)).status).toBe(200);
+
+      // Admin registers a viewer user
+      const regViewer = await fetch(`${base}/api/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          username: 'guest',
+          displayName: 'Guest',
+          password: 'secret',
+          role: 'viewer',
+        }),
+      });
+      expect(regViewer.status).toBe(201);
+
+      const loginViewer = await fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'guest', password: 'secret' }),
+      });
+      const { token: viewerToken } = (await loginViewer.json()) as { token: string };
+
+      // Viewer can read projects, CANNOT mutate, CANNOT export backup, CANNOT list users, CANNOT update AI settings
+      expect(
+        (await fetch(`${base}/api/projects`, { headers: { Authorization: `Bearer ${viewerToken}` } })).status
+      ).toBe(200);
+      expect(
+        (
+          await fetch(`${base}/api/projects`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${viewerToken}`,
+            },
+            body: JSON.stringify({ name: 'Blocked' }),
+          })
+        ).status
+      ).toBe(403);
+      expect(
+        (await fetch(`${base}/api/db/backup`, { headers: { Authorization: `Bearer ${viewerToken}` } })).status
+      ).toBe(403);
+      expect(
+        (await fetch(`${base}/api/auth/users`, { headers: { Authorization: `Bearer ${viewerToken}` } })).status
+      ).toBe(403);
+
+      // Admin has full access to backup and users
+      expect(
+        (await fetch(`${base}/api/db/backup`, { headers: { Authorization: `Bearer ${adminToken}` } })).status
+      ).toBe(200);
+      expect(
+        (await fetch(`${base}/api/auth/users`, { headers: { Authorization: `Bearer ${adminToken}` } })).status
+      ).toBe(200);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
