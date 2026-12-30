@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS projects (
   target_go_live TEXT NOT NULL DEFAULT '',
   tech_stack TEXT NOT NULL DEFAULT '',
   custom_phases_json TEXT NOT NULL DEFAULT '[]',
+  custom_categories_json TEXT NOT NULL DEFAULT '[]',
   custom_fields_json TEXT NOT NULL DEFAULT '[]',
   automation_rules_json TEXT NOT NULL DEFAULT '[]',
   webhook_url TEXT NOT NULL DEFAULT '',

@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
   FileUp,
   Filter,
+  FolderOpen,
   FolderPlus,
   GanttChartSquare,
   GripVertical,
@@ -61,6 +62,7 @@ import type {
   CreateTaskInput,
   CustomFieldDefinition,
   PhaseDefinition,
+  ProjectFileItem,
   ProjectPhase,
   SubTask,
   Task,
@@ -113,6 +115,8 @@ interface TasksTabProps {
   projectId: string;
   currentPhase: ProjectPhase;
   phases: PhaseDefinition[];
+  customCategories?: string[];
+  onSaveCustomCategories?: (next: string[]) => Promise<void>;
   customFields?: CustomFieldDefinition[];
   tasks: Task[];
   teamMembers?: TeamMember[];
@@ -186,6 +190,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   projectId,
   currentPhase,
   phases,
+  customCategories = [],
+  onSaveCustomCategories,
   customFields = [],
   tasks,
   teamMembers = [],
@@ -233,7 +239,19 @@ export const TasksTab: React.FC<TasksTabProps> = ({
 
   // Kanban Board grouping (by Status, Priority, or Category/Tag)
   const [boardGroupBy, setBoardGroupBy] = useState<'status' | 'priority' | 'category'>('status');
-  const [boardCustomCategories, setBoardCustomCategories] = useState<string[]>([]);
+  const [localCustomCategories, setLocalCustomCategories] = useState<string[]>([]);
+  const persistedCategories = onSaveCustomCategories ? customCategories : localCustomCategories;
+  const handlePersistAddCategory = async (rawName: string) => {
+    const clean = rawName.trim();
+    if (!clean) return;
+    if (persistedCategories.some((c) => c.toLowerCase() === clean.toLowerCase())) return;
+    const next = [clean, ...persistedCategories];
+    if (onSaveCustomCategories) {
+      await onSaveCustomCategories(next);
+    } else {
+      setLocalCustomCategories(next);
+    }
+  };
   const [showNewBoardCat, setShowNewBoardCat] = useState(false);
   const [newBoardCatName, setNewBoardCatName] = useState('');
 
@@ -273,6 +291,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   const [attachLinkName, setAttachLinkName] = useState('');
   const [attachLinkUrl, setAttachLinkUrl] = useState('');
   const [attachError, setAttachError] = useState<string | null>(null);
+  const [showVaultPicker, setShowVaultPicker] = useState(false);
+  const [vaultPickerFiles, setVaultPickerFiles] = useState<ProjectFileItem[]>([]);
+  const [loadingVaultPicker, setLoadingVaultPicker] = useState(false);
   const [timerNowMs, setTimerNowMs] = useState<number>(() => Date.now());
 
   const [editForm, setEditForm] = useState({
@@ -476,6 +497,51 @@ export const TasksTab: React.FC<TasksTabProps> = ({
     });
   };
 
+  const handleOpenVaultPicker = async () => {
+    if (showVaultPicker) {
+      setShowVaultPicker(false);
+      return;
+    }
+    setShowVaultPicker(true);
+    if (!window.voxpilot.files) return;
+    setLoadingVaultPicker(true);
+    try {
+      const list = await window.voxpilot.files.list(projectId);
+      setVaultPickerFiles(list);
+    } catch {
+      setVaultPickerFiles([]);
+    } finally {
+      setLoadingVaultPicker(false);
+    }
+  };
+
+  const handleAttachFromVault = async (file: ProjectFileItem) => {
+    if (!liveEditingTask) return;
+    const url = file.externalUrl || `/api/files/${encodeURIComponent(file.id)}/download`;
+    const already = (liveEditingTask.attachments ?? []).some((a) => a.url === url);
+    if (already) {
+      setShowVaultPicker(false);
+      return;
+    }
+    const nextAtt: TaskAttachment = {
+      id: `att_vault_${file.id}`,
+      name: file.fileName,
+      kind: 'link',
+      url,
+      mimeType: file.mimeType,
+      sizeBytes: file.sizeBytes,
+      addedBy: myName || file.uploadedBy || 'Team',
+      createdAt: new Date().toISOString(),
+    };
+    setAttachError(null);
+    await onUpdateTask({
+      id: liveEditingTask.id,
+      attachments: [...(liveEditingTask.attachments ?? []), nextAtt],
+      actor: myName || 'Team',
+    });
+    setShowVaultPicker(false);
+  };
+
   const handlePostComment = async () => {
     if (!liveEditingTask || !commentText.trim() || postingComment) return;
     setPostingComment(true);
@@ -659,7 +725,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
 
   const categoryOptions = useMemo(() => {
     const map = new Map<string, string>();
-    for (const c of boardCustomCategories) {
+    for (const c of persistedCategories) {
       const clean = c.trim();
       if (clean && !map.has(clean.toLowerCase())) map.set(clean.toLowerCase(), clean);
     }
@@ -670,7 +736,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
       }
     }
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
-  }, [tasks, boardCustomCategories]);
+  }, [tasks, persistedCategories]);
 
   const suggestedCategories = useMemo(() => {
     const defaults =
@@ -1877,14 +1943,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          const clean = newBoardCatName.trim();
-                          if (clean) {
-                            setBoardCustomCategories((prev) =>
-                              prev.some((c) => c.toLowerCase() === clean.toLowerCase())
-                                ? prev
-                                : [clean, ...prev]
-                            );
-                          }
+                          void handlePersistAddCategory(newBoardCatName);
                           setNewBoardCatName('');
                           setShowNewBoardCat(false);
                         } else if (e.key === 'Escape') {
@@ -1898,14 +1957,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const clean = newBoardCatName.trim();
-                        if (clean) {
-                          setBoardCustomCategories((prev) =>
-                            prev.some((c) => c.toLowerCase() === clean.toLowerCase())
-                              ? prev
-                              : [clean, ...prev]
-                          );
-                        }
+                        void handlePersistAddCategory(newBoardCatName);
                         setNewBoardCatName('');
                         setShowNewBoardCat(false);
                       }}
@@ -2158,6 +2210,8 @@ export const TasksTab: React.FC<TasksTabProps> = ({
         <TaskTableView
           lang={lang}
           phases={phases}
+          customCategories={persistedCategories}
+          onAddCustomCategory={handlePersistAddCategory}
           customFields={customFields}
           tasks={filteredTasks}
           highlightedTaskId={highlightedTaskId}
@@ -3081,7 +3135,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               {/* Attachments (Local Files/Images + External Links) */}
               {liveEditingTask && (
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600">
                       <Paperclip className="h-3.5 w-3.5 text-[var(--theme-sidebar)]" />
                       {tr(
@@ -3090,16 +3144,74 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                         `Attachments (${liveEditingTask.attachments?.length ?? 0})`
                       )}
                     </span>
-                    <label className="cursor-pointer inline-flex items-center gap-1 rounded-full border border-[#E2DFEE] bg-white px-3 py-1 text-[11px] font-semibold text-slate-900 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition">
-                      <Upload className="h-3 w-3" />
-                      {tr(lang, 'อัปโหลดไฟล์/รูป', 'Upload File')}
-                      <input
-                        type="file"
-                        className="hidden"
-                        onChange={(e) => void handleUploadAttachmentFile(e)}
-                      />
-                    </label>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {window.voxpilot.files && (
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenVaultPicker()}
+                          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-400 hover:bg-white transition"
+                        >
+                          <FolderOpen className="h-3 w-3 text-slate-500" />
+                          {tr(lang, 'เลือกจากกล่องเอกสาร', 'From File Vault')}
+                        </button>
+                      )}
+                      <label className="cursor-pointer inline-flex items-center gap-1 rounded-full border border-[#E2DFEE] bg-white px-3 py-1 text-[11px] font-semibold text-slate-900 hover:border-[var(--theme-sidebar)] hover:text-[var(--theme-sidebar)] transition">
+                        <Upload className="h-3 w-3" />
+                        {tr(lang, 'อัปโหลดไฟล์/รูป', 'Upload File')}
+                        <input
+                          type="file"
+                          className="hidden"
+                          onChange={(e) => void handleUploadAttachmentFile(e)}
+                        />
+                      </label>
+                    </div>
                   </div>
+
+                  {showVaultPicker && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                        <span>{tr(lang, 'เลือกไฟล์จากกล่องเอกสารโปรเจ็ค', 'Pick a file from Project Vault')}</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowVaultPicker(false)}
+                          className="text-slate-400 hover:text-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      {loadingVaultPicker ? (
+                        <div className="py-2 text-center text-[11px] text-slate-400">
+                          {tr(lang, 'กำลังโหลดรายการไฟล์...', 'Loading vault files...')}
+                        </div>
+                      ) : vaultPickerFiles.length === 0 ? (
+                        <div className="py-2 text-center text-[11px] text-slate-400">
+                          {tr(
+                            lang,
+                            'ยังไม่มีไฟล์ในกล่องเอกสาร — ไปที่แท็บ "เอกสารโปรเจ็ค" เพื่ออัปโหลดก่อนได้ครับ',
+                            'No files in Project Vault yet — upload in the Documents tab first.'
+                          )}
+                        </div>
+                      ) : (
+                        <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
+                          {vaultPickerFiles.map((vf) => (
+                            <button
+                              key={vf.id}
+                              type="button"
+                              onClick={() => void handleAttachFromVault(vf)}
+                              className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] hover:border-slate-400 transition"
+                            >
+                              <span className="truncate font-medium text-slate-800">{vf.fileName}</span>
+                              <span className="shrink-0 text-[10px] text-slate-400">
+                                {vf.externalUrl
+                                  ? 'LINK'
+                                  : `${Math.max(1, Math.round((vf.sizeBytes || 0) / 1024))} KB`}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {attachError && (
                     <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
@@ -3145,24 +3257,43 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              <a
-                                href={att.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                download={att.kind === 'file' ? att.name : undefined}
-                                title={
-                                  att.kind === 'file'
-                                    ? tr(lang, 'ดาวน์โหลดไฟล์', 'Download file')
-                                    : tr(lang, 'เปิดลิงก์', 'Open link')
-                                }
-                                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[var(--theme-sidebar)]"
-                              >
-                                {att.kind === 'file' ? (
+                              {att.id.startsWith('att_vault_') && window.voxpilot.files ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const fileId = att.id.replace('att_vault_', '');
+                                    const isExternal = /^https?:\/\//i.test(att.url);
+                                    void window.voxpilot.files?.download(
+                                      fileId,
+                                      att.name,
+                                      isExternal ? att.url : undefined
+                                    );
+                                  }}
+                                  title={tr(lang, 'ดาวน์โหลดไฟล์จากกล่องเอกสาร', 'Download from Project Vault')}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[var(--theme-sidebar)]"
+                                >
                                   <Download className="h-3.5 w-3.5" />
-                                ) : (
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                )}
-                              </a>
+                                </button>
+                              ) : (
+                                <a
+                                  href={att.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  download={att.kind === 'file' ? att.name : undefined}
+                                  title={
+                                    att.kind === 'file'
+                                      ? tr(lang, 'ดาวน์โหลดไฟล์', 'Download file')
+                                      : tr(lang, 'เปิดลิงก์', 'Open link')
+                                  }
+                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-[var(--theme-sidebar)]"
+                                >
+                                  {att.kind === 'file' ? (
+                                    <Download className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                  )}
+                                </a>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => void handleRemoveAttachment(att.id)}

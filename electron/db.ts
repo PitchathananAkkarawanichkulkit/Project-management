@@ -358,6 +358,7 @@ export class VoxPilotDatabase {
         ai_voice_provider TEXT NOT NULL DEFAULT '',
         sms_gateway TEXT NOT NULL DEFAULT '',
         custom_phases_json TEXT NOT NULL DEFAULT '[]',
+        custom_categories_json TEXT NOT NULL DEFAULT '[]',
         team_members_json TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -506,6 +507,9 @@ export class VoxPilotDatabase {
     if (!projectColumns.some((col) => col.name === 'custom_phases_json')) {
       db.run("ALTER TABLE projects ADD COLUMN custom_phases_json TEXT NOT NULL DEFAULT '[]'");
     }
+    if (!projectColumns.some((col) => col.name === 'custom_categories_json')) {
+      db.run("ALTER TABLE projects ADD COLUMN custom_categories_json TEXT NOT NULL DEFAULT '[]'");
+    }
     if (!projectColumns.some((col) => col.name === 'team_members_json')) {
       db.run("ALTER TABLE projects ADD COLUMN team_members_json TEXT NOT NULL DEFAULT '[]'");
     }
@@ -538,6 +542,7 @@ export class VoxPilotDatabase {
       targetGoLive: String(row.target_go_live ?? ''),
       techStack: String(row.tech_stack ?? ''),
       customPhases: parseCustomPhases(row.custom_phases_json),
+      customCategories: parseJsonArray(row.custom_categories_json),
       customFields: parseCustomFieldDefs(row.custom_fields_json),
       automationRules:
         typeof row.automation_rules_json === 'string' && row.automation_rules_json.trim()
@@ -811,6 +816,12 @@ export class VoxPilotDatabase {
     if (!existing) return null;
     const now = nowIso();
     const nextCustomPhases = input.customPhases ?? existing.customPhases;
+    const nextCustomCategories =
+      input.customCategories !== undefined
+        ? Array.from(
+            new Set(input.customCategories.map((c) => String(c).trim()).filter(Boolean))
+          )
+        : existing.customCategories ?? [];
     const nextCustomFields = input.customFields ?? existing.customFields ?? [];
     const nextAutomationRules =
       input.automationRules ??
@@ -843,7 +854,7 @@ export class VoxPilotDatabase {
     this.run(
       `UPDATE projects SET
         name = ?, code = ?, category = ?, phase = ?, status = ?, description = ?,
-        client_name = ?, target_go_live = ?, tech_stack = ?, custom_phases_json = ?,
+        client_name = ?, target_go_live = ?, tech_stack = ?, custom_phases_json = ?, custom_categories_json = ?,
         custom_fields_json = ?, automation_rules_json = ?, webhook_url = ?, webhook_platform = ?, team_members_json = ?, updated_at = ?
       WHERE id = ?`,
       [
@@ -857,6 +868,7 @@ export class VoxPilotDatabase {
         input.targetGoLive ?? existing.targetGoLive,
         input.techStack ?? existing.techStack,
         JSON.stringify(nextCustomPhases),
+        JSON.stringify(nextCustomCategories),
         JSON.stringify(nextCustomFields),
         JSON.stringify(nextAutomationRules),
         input.webhookUrl !== undefined ? input.webhookUrl.trim() : (existing.webhookUrl ?? ''),

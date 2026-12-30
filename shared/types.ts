@@ -195,6 +195,7 @@ export interface Project {
   targetGoLive: string;
   techStack: string;
   customPhases: PhaseDefinition[];
+  customCategories?: string[];
   customFields?: CustomFieldDefinition[];
   automationRules?: AutomationRule[];
   webhookUrl?: string;
@@ -384,6 +385,7 @@ export interface CreateProjectInput {
   techStack: string;
   applyTemplate: boolean;
   customPhases?: PhaseDefinition[];
+  customCategories?: string[];
   customFields?: CustomFieldDefinition[];
   automationRules?: AutomationRule[];
   templateId?: string;
@@ -401,6 +403,7 @@ export interface UpdateProjectInput {
   targetGoLive?: string;
   techStack?: string;
   customPhases?: PhaseDefinition[];
+  customCategories?: string[];
   customFields?: CustomFieldDefinition[];
   automationRules?: AutomationRule[];
   webhookUrl?: string;

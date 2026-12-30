@@ -1128,6 +1128,7 @@ var init_db = __esm({
         ai_voice_provider TEXT NOT NULL DEFAULT '',
         sms_gateway TEXT NOT NULL DEFAULT '',
         custom_phases_json TEXT NOT NULL DEFAULT '[]',
+        custom_categories_json TEXT NOT NULL DEFAULT '[]',
         team_members_json TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -1274,6 +1275,9 @@ var init_db = __esm({
         if (!projectColumns.some((col) => col.name === "custom_phases_json")) {
           db.run("ALTER TABLE projects ADD COLUMN custom_phases_json TEXT NOT NULL DEFAULT '[]'");
         }
+        if (!projectColumns.some((col) => col.name === "custom_categories_json")) {
+          db.run("ALTER TABLE projects ADD COLUMN custom_categories_json TEXT NOT NULL DEFAULT '[]'");
+        }
         if (!projectColumns.some((col) => col.name === "team_members_json")) {
           db.run("ALTER TABLE projects ADD COLUMN team_members_json TEXT NOT NULL DEFAULT '[]'");
         }
@@ -1304,6 +1308,7 @@ var init_db = __esm({
           targetGoLive: String(row.target_go_live ?? ""),
           techStack: String(row.tech_stack ?? ""),
           customPhases: parseCustomPhases(row.custom_phases_json),
+          customCategories: parseJsonArray(row.custom_categories_json),
           customFields: parseCustomFieldDefs(row.custom_fields_json),
           automationRules: typeof row.automation_rules_json === "string" && row.automation_rules_json.trim() ? parseAutomationRules(row.automation_rules_json) : DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })),
           webhookUrl: String(row.webhook_url ?? ""),
@@ -1546,6 +1551,9 @@ var init_db = __esm({
         if (!existing) return null;
         const now = nowIso2();
         const nextCustomPhases = input.customPhases ?? existing.customPhases;
+        const nextCustomCategories = input.customCategories !== void 0 ? Array.from(
+          new Set(input.customCategories.map((c) => String(c).trim()).filter(Boolean))
+        ) : existing.customCategories ?? [];
         const nextCustomFields = input.customFields ?? existing.customFields ?? [];
         const nextAutomationRules = input.automationRules ?? existing.automationRules ?? DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }));
         const nextTeamMembers = input.teamMembers ?? existing.teamMembers;
@@ -1569,7 +1577,7 @@ var init_db = __esm({
         this.run(
           `UPDATE projects SET
         name = ?, code = ?, category = ?, phase = ?, status = ?, description = ?,
-        client_name = ?, target_go_live = ?, tech_stack = ?, custom_phases_json = ?,
+        client_name = ?, target_go_live = ?, tech_stack = ?, custom_phases_json = ?, custom_categories_json = ?,
         custom_fields_json = ?, automation_rules_json = ?, webhook_url = ?, webhook_platform = ?, team_members_json = ?, updated_at = ?
       WHERE id = ?`,
           [
@@ -1583,6 +1591,7 @@ var init_db = __esm({
             input.targetGoLive ?? existing.targetGoLive,
             input.techStack ?? existing.techStack,
             JSON.stringify(nextCustomPhases),
+            JSON.stringify(nextCustomCategories),
             JSON.stringify(nextCustomFields),
             JSON.stringify(nextAutomationRules),
             input.webhookUrl !== void 0 ? input.webhookUrl.trim() : existing.webhookUrl ?? "",
@@ -4296,7 +4305,12 @@ var PostgresProjectDatabase = class {
       const check = await this.queryAll(
         "SELECT to_regclass('public.project_files') AS tbl"
       );
-      if (check[0]?.tbl) return;
+      if (check[0]?.tbl) {
+        await this.exec(
+          "ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS custom_categories_json TEXT NOT NULL DEFAULT '[]'"
+        );
+        return;
+      }
     } catch {
     }
     await this.exec(`
@@ -4312,6 +4326,7 @@ var PostgresProjectDatabase = class {
         target_go_live TEXT NOT NULL DEFAULT '',
         tech_stack TEXT NOT NULL DEFAULT '',
         custom_phases_json TEXT NOT NULL DEFAULT '[]',
+        custom_categories_json TEXT NOT NULL DEFAULT '[]',
         custom_fields_json TEXT NOT NULL DEFAULT '[]',
         automation_rules_json TEXT NOT NULL DEFAULT '[]',
         webhook_url TEXT NOT NULL DEFAULT '',
@@ -4462,6 +4477,7 @@ var PostgresProjectDatabase = class {
         ...p,
         isCustom: true
       })),
+      customCategories: safeJson(row.custom_categories_json, []),
       customFields: safeJson(row.custom_fields_json, []),
       automationRules: rawRules.trim() ? safeJson(rawRules, DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }))) : DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })),
       webhookUrl: String(row.webhook_url ?? ""),
@@ -4615,12 +4631,17 @@ var PostgresProjectDatabase = class {
     const initialPhaseId = initialPhases[0]?.id ?? "";
     const initialFields = input.customFields ?? tpl?.customFields ?? [];
     const initialRules = input.automationRules ?? tpl?.automationRules ?? DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }));
+    const initialCategories = Array.from(
+      new Set(
+        (input.customCategories ?? []).map((c) => String(c).trim()).filter(Boolean)
+      )
+    );
     await this.exec(
       `INSERT INTO projects (
          id, name, code, category, phase, status, description, client_name, target_go_live, tech_stack,
-         custom_phases_json, custom_fields_json, automation_rules_json, webhook_url, webhook_platform,
+         custom_phases_json, custom_categories_json, custom_fields_json, automation_rules_json, webhook_url, webhook_platform,
          team_members_json, created_at, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,$12,'','teams','[]',$13,$13)`,
+       ) VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,$12,$13,'','teams','[]',$14,$14)`,
       [
         id,
         cleanName,
@@ -4632,6 +4653,7 @@ var PostgresProjectDatabase = class {
         cleanTargetGoLive,
         cleanTechStack,
         JSON.stringify(initialPhases),
+        JSON.stringify(initialCategories),
         JSON.stringify(initialFields),
         JSON.stringify(initialRules),
         now
@@ -4733,13 +4755,16 @@ var PostgresProjectDatabase = class {
     const existing = this.mapProjectRow(rows[0]);
     const now = nowIso();
     const nextPhases = input.customPhases !== void 0 ? input.customPhases.map((p) => ({ ...p, isCustom: true })) : existing.customPhases;
+    const nextCategories = input.customCategories !== void 0 ? Array.from(
+      new Set(input.customCategories.map((c) => String(c).trim()).filter(Boolean))
+    ) : existing.customCategories ?? [];
     await this.exec(
       `UPDATE projects SET
          name = $1, code = $2, category = $3, phase = $4, status = $5,
          description = $6, client_name = $7, target_go_live = $8, tech_stack = $9,
-         custom_phases_json = $10, custom_fields_json = $11, automation_rules_json = $12,
-         webhook_url = $13, webhook_platform = $14, team_members_json = $15, updated_at = $16
-       WHERE id = $17`,
+         custom_phases_json = $10, custom_categories_json = $11, custom_fields_json = $12, automation_rules_json = $13,
+         webhook_url = $14, webhook_platform = $15, team_members_json = $16, updated_at = $17
+       WHERE id = $18`,
       [
         input.name ?? existing.name,
         input.code ?? existing.code,
@@ -4751,6 +4776,7 @@ var PostgresProjectDatabase = class {
         input.targetGoLive ?? existing.targetGoLive,
         input.techStack ?? existing.techStack,
         JSON.stringify(nextPhases),
+        JSON.stringify(nextCategories),
         JSON.stringify(input.customFields ?? existing.customFields ?? []),
         JSON.stringify(input.automationRules ?? existing.automationRules ?? []),
         input.webhookUrl ?? existing.webhookUrl ?? "",

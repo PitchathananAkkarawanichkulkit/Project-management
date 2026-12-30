@@ -37,6 +37,7 @@ import type {
   UpdateDocInput,
 } from '@shared/types';
 import { MarkdownView } from './MarkdownView';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface DocumentsTabProps {
   lang: AppLanguage;
@@ -172,6 +173,8 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
   const [linkTitle, setLinkTitle] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [vaultToast, setVaultToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
+  const [filePendingDelete, setFilePendingDelete] = useState<ProjectFileItem | null>(null);
+  const [deletingFile, setDeletingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const flashVault = (msg: string, kind: 'ok' | 'err' = 'ok') => {
@@ -319,22 +322,29 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
     await window.voxpilot.files.preview(file.id, file.externalUrl || undefined);
   };
 
-  const handleDeleteVaultFile = async (file: ProjectFileItem) => {
+  const handleDeleteVaultFile = (file: ProjectFileItem) => {
     if (isReadOnly || !window.voxpilot.files) return;
-    if (
-      !window.confirm(
-        tr(
-          lang,
-          `ยืนยันลบไฟล์ "${file.fileName}" ออกจากกล่องเก็บเอกสาร?`,
-          `Delete "${file.fileName}" from Project Vault?`
-        )
-      )
-    ) {
-      return;
+    setFilePendingDelete(file);
+  };
+
+  const confirmDeleteVaultFile = async () => {
+    if (!filePendingDelete || !window.voxpilot.files) return;
+    setDeletingFile(true);
+    try {
+      await window.voxpilot.files.delete(filePendingDelete.id);
+      await loadVaultFiles();
+      flashVault(
+        tr(lang, `ลบไฟล์ "${filePendingDelete.fileName}" แล้ว`, `Deleted "${filePendingDelete.fileName}"`)
+      );
+      setFilePendingDelete(null);
+    } catch (err) {
+      flashVault(
+        err instanceof Error ? err.message : tr(lang, 'ลบไฟล์ไม่สำเร็จ', 'Failed to delete file'),
+        'err'
+      );
+    } finally {
+      setDeletingFile(false);
     }
-    await window.voxpilot.files.delete(file.id);
-    await loadVaultFiles();
-    flashVault(tr(lang, `ลบไฟล์ "${file.fileName}" แล้ว`, `Deleted "${file.fileName}"`));
   };
 
   const filteredVaultFiles = useMemo(() => {
@@ -1133,6 +1143,22 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
             )}
           </section>
         </div>
+      )}
+
+      {filePendingDelete && (
+        <ConfirmDialog
+          lang={lang}
+          title={tr(lang, 'ยืนยันลบไฟล์เอกสาร', 'Delete Project File')}
+          description={tr(
+            lang,
+            `คุณต้องการลบไฟล์ "${filePendingDelete.fileName}" ออกจากกล่องเก็บเอกสารโปรเจ็คหรือไม่? การลบนี้ไม่สามารถย้อนกลับได้`,
+            `Are you sure you want to delete "${filePendingDelete.fileName}" from the Project Vault? This cannot be undone.`
+          )}
+          confirmLabel={tr(lang, 'ลบไฟล์', 'Delete File')}
+          busy={deletingFile}
+          onConfirm={confirmDeleteVaultFile}
+          onCancel={() => setFilePendingDelete(null)}
+        />
       )}
     </div>
   );

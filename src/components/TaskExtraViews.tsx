@@ -125,6 +125,8 @@ function loadSavedGroupBy(): TaskGroupByMode {
 interface TaskTableViewProps {
   lang: AppLanguage;
   phases: PhaseDefinition[];
+  customCategories?: string[];
+  onAddCustomCategory?: (name: string) => void | Promise<void>;
   customFields?: CustomFieldDefinition[];
   tasks: Task[];
   highlightedTaskId?: string | null;
@@ -166,6 +168,8 @@ function addDaysToIso(isoDate: string, delta: number): string {
 export const TaskTableView: React.FC<TaskTableViewProps> = ({
   lang,
   phases,
+  customCategories: externalCategories,
+  onAddCustomCategory,
   customFields = [],
   tasks,
   highlightedTaskId,
@@ -187,7 +191,8 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
       // ignore
     }
   };
-  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [localCategories, setLocalCategories] = useState<string[]>([]);
+  const customCategories = externalCategories ?? localCategories;
   const [showNewCategoryInput, setShowNewCategoryInput] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('manual');
@@ -618,9 +623,13 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
   const handleAddCustomCategory = () => {
     const clean = newCategoryName.trim();
     if (!clean) return;
-    setCustomCategories((prev) =>
-      prev.some((c) => c.toLowerCase() === clean.toLowerCase()) ? prev : [clean, ...prev]
-    );
+    if (onAddCustomCategory) {
+      void onAddCustomCategory(clean);
+    } else {
+      setLocalCategories((prev) =>
+        prev.some((c) => c.toLowerCase() === clean.toLowerCase()) ? prev : [clean, ...prev]
+      );
+    }
     setNewCategoryName('');
     setShowNewCategoryInput(false);
   };

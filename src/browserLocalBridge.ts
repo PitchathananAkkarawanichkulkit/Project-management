@@ -484,6 +484,7 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
           targetGoLive: input.targetGoLive ?? existing.targetGoLive,
           techStack: input.techStack ?? existing.techStack,
           customPhases: nextCustomPhases,
+          customCategories: input.customCategories ?? existing.customCategories ?? [],
           customFields: input.customFields ?? existing.customFields ?? [],
           automationRules:
             input.automationRules ??

@@ -90,6 +90,7 @@ import type {
   WebhookPlatform,
 } from '@shared/types';
 import { OverviewTab, type DashboardFocus } from './components/OverviewTab';
+import { ConfirmDialog } from './components/ConfirmDialog';
 
 // Code-Split Secondary Tabs & Heavy Modals for Fast Initial Load
 const TasksTab = lazy(() =>
@@ -246,7 +247,13 @@ export function App() {
   const [pendingAiDocCategory, setPendingAiDocCategory] = useState<DocCategory | null>(null);
   const [showAlertsPopover, setShowAlertsPopover] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [globalToast, setGlobalToast] = useState<string | null>(null);
+  const [globalToast, setGlobalToast] = useState<{
+    msg: string;
+    kind: 'ok' | 'err' | 'info';
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [projectPendingDelete, setProjectPendingDelete] = useState<string | null>(null);
+  const [deletingProject, setDeletingProject] = useState(false);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
@@ -328,9 +335,19 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const flashToast = (msg: string) => {
-    setGlobalToast(msg);
-    setTimeout(() => setGlobalToast(null), 3000);
+  const flashToast = (msg: string, kind: 'ok' | 'err' | 'info' = 'ok') => {
+    setGlobalToast({ msg, kind });
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(
+      () => setGlobalToast(null),
+      kind === 'err' ? 5000 : 3200
+    );
+  };
+
+  const reportError = (err: unknown, fallbackTh: string, fallbackEn: string) => {
+    const detail = err instanceof Error ? err.message : '';
+    const msg = detail ? `${tr(lang, fallbackTh, fallbackEn)}: ${detail}` : tr(lang, fallbackTh, fallbackEn);
+    flashToast(msg, 'err');
   };
 
   const loadAll = useCallback(async (preferredProjectId?: string | null) => {
@@ -573,8 +590,27 @@ export function App() {
 
   const handleUpdateProject = async (input: UpdateProjectInput) => {
     if (guardReadOnly()) return;
-    await window.voxpilot.projects.update(input);
-    await refreshCurrent(input.id);
+    try {
+      await window.voxpilot.projects.update(input);
+      await refreshCurrent(input.id);
+    } catch (err) {
+      reportError(err, 'บันทึกข้อมูลโปรเจ็คไม่สำเร็จ', 'Failed to update project');
+      throw err;
+    }
+  };
+
+  const handleSaveCustomCategories = async (nextCategories: string[]) => {
+    if (!bundle || guardReadOnly()) return;
+    try {
+      await window.voxpilot.projects.update({
+        id: bundle.project.id,
+        customCategories: nextCategories,
+      });
+      await refreshCurrent(bundle.project.id);
+      flashToast(tr(lang, 'บันทึกหมวดหมู่เรียบร้อยแล้ว', 'Categories saved'));
+    } catch (err) {
+      reportError(err, 'บันทึกหมวดหมู่ไม่สำเร็จ', 'Failed to save categories');
+    }
   };
 
   const handleUpdateTeamMembers = async (members: TeamMember[]) => {
@@ -630,15 +666,25 @@ export function App() {
     }
   };
 
-  const handleDeleteProject = async (projectId: string) => {
+  const handleDeleteProject = (projectId: string) => {
     if (guardReadOnly()) return;
-    const confirmed = window.confirm(
-      'ยืนยันลบโปรเจ็คนี้พร้อมงานและเอกสารทั้งหมดใน SQLite หรือไม่?'
-    );
-    if (!confirmed) return;
     setShowProfileMenu(false);
-    await window.voxpilot.projects.delete(projectId);
-    await loadAll(null);
+    setProjectPendingDelete(projectId);
+  };
+
+  const confirmDeleteProject = async () => {
+    if (!projectPendingDelete) return;
+    setDeletingProject(true);
+    try {
+      await window.voxpilot.projects.delete(projectPendingDelete);
+      setProjectPendingDelete(null);
+      await loadAll(null);
+      flashToast(tr(lang, 'ลบโปรเจ็คเรียบร้อยแล้ว', 'Project deleted'));
+    } catch (err) {
+      reportError(err, 'ลบโปรเจ็คไม่สำเร็จ', 'Failed to delete project');
+    } finally {
+      setDeletingProject(false);
+    }
   };
 
   const handleExportProjectReport = async (projectId: string, format: 'pdf' | 'html') => {
@@ -665,20 +711,32 @@ export function App() {
 
   const handleCreateTask = async (input: CreateTaskInput) => {
     if (guardReadOnly()) return;
-    await window.voxpilot.tasks.create(input);
-    await refreshCurrent();
+    try {
+      await window.voxpilot.tasks.create(input);
+      await refreshCurrent();
+    } catch (err) {
+      reportError(err, 'สร้างงานไม่สำเร็จ', 'Failed to create task');
+    }
   };
 
   const handleUpdateTask = async (input: UpdateTaskInput) => {
     if (guardReadOnly()) return;
-    await window.voxpilot.tasks.update(input);
-    await refreshCurrent();
+    try {
+      await window.voxpilot.tasks.update(input);
+      await refreshCurrent();
+    } catch (err) {
+      reportError(err, 'บันทึกงานไม่สำเร็จ', 'Failed to update task');
+    }
   };
 
   const handleDeleteTask = async (taskId: string) => {
     if (guardReadOnly()) return;
-    await window.voxpilot.tasks.delete(taskId);
-    await refreshCurrent();
+    try {
+      await window.voxpilot.tasks.delete(taskId);
+      await refreshCurrent();
+    } catch (err) {
+      reportError(err, 'ลบงานไม่สำเร็จ', 'Failed to delete task');
+    }
   };
 
   const handleDuplicateTask = async (taskId: string) => {
@@ -1788,8 +1846,32 @@ export function App() {
         {/* Main Scrollable Workspace */}
         <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-3 py-4 pb-24 md:px-6 md:py-5 md:pb-6">
           {globalToast && (
-            <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
-              {globalToast}
+            <div
+              className={`fixed bottom-5 right-5 z-[65] flex max-w-sm items-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-lg backdrop-blur-sm ${
+                globalToast.kind === 'err'
+                  ? 'border-rose-200 bg-rose-50 text-rose-800'
+                  : globalToast.kind === 'info'
+                  ? 'border-blue-200 bg-blue-50 text-blue-800'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              {globalToast.kind === 'err' ? (
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+              ) : (
+                <CheckCircle2
+                  className={`h-4 w-4 shrink-0 ${
+                    globalToast.kind === 'info' ? 'text-blue-600' : 'text-emerald-600'
+                  }`}
+                />
+              )}
+              <span className="leading-snug">{globalToast.msg}</span>
+              <button
+                type="button"
+                onClick={() => setGlobalToast(null)}
+                className="ml-1 rounded p-0.5 opacity-60 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
 
@@ -1960,6 +2042,8 @@ export function App() {
                   projectId={bundle.project.id}
                   currentPhase={bundle.project.phase}
                   phases={projectPhases}
+                  customCategories={bundle.project.customCategories ?? []}
+                  onSaveCustomCategories={handleSaveCustomCategories}
                   customFields={bundle.project.customFields ?? []}
                   tasks={bundle.tasks}
                   teamMembers={bundle.project.teamMembers ?? []}
@@ -2407,6 +2491,21 @@ export function App() {
             setLoading(true);
             void loadAll(selectedProjectId);
           }}
+        />
+      )}
+      {projectPendingDelete && (
+        <ConfirmDialog
+          lang={lang}
+          title={tr(lang, 'ยืนยันลบโปรเจ็ค', 'Delete Project')}
+          description={tr(
+            lang,
+            'คุณต้องการลบโปรเจ็คนี้พร้อมงาน เอกสาร และไฟล์แนบทั้งหมดในฐานข้อมูลหรือไม่? การลบนี้ไม่สามารถย้อนกลับได้',
+            'Are you sure you want to delete this project along with all its tasks, documents, and files? This cannot be undone.'
+          )}
+          confirmLabel={tr(lang, 'ลบโปรเจ็ค', 'Delete Project')}
+          busy={deletingProject}
+          onConfirm={confirmDeleteProject}
+          onCancel={() => setProjectPendingDelete(null)}
         />
       )}
       </Suspense>

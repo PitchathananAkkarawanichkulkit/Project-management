@@ -162,7 +162,12 @@ export class PostgresProjectDatabase {
       const check = await this.queryAll<{ tbl: string | null }>(
         "SELECT to_regclass('public.project_files') AS tbl"
       );
-      if (check[0]?.tbl) return;
+      if (check[0]?.tbl) {
+        await this.exec(
+          "ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS custom_categories_json TEXT NOT NULL DEFAULT '[]'"
+        );
+        return;
+      }
     } catch {
       // proceed to create tables if inspection fails
     }
@@ -180,6 +185,7 @@ export class PostgresProjectDatabase {
         target_go_live TEXT NOT NULL DEFAULT '',
         tech_stack TEXT NOT NULL DEFAULT '',
         custom_phases_json TEXT NOT NULL DEFAULT '[]',
+        custom_categories_json TEXT NOT NULL DEFAULT '[]',
         custom_fields_json TEXT NOT NULL DEFAULT '[]',
         automation_rules_json TEXT NOT NULL DEFAULT '[]',
         webhook_url TEXT NOT NULL DEFAULT '',
@@ -331,6 +337,7 @@ export class PostgresProjectDatabase {
         ...p,
         isCustom: true,
       })),
+      customCategories: safeJson<string[]>(row.custom_categories_json, []),
       customFields: safeJson<CustomFieldDefinition[]>(row.custom_fields_json, []),
       automationRules: rawRules.trim()
         ? safeJson<AutomationRule[]>(rawRules, DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })))
@@ -512,12 +519,20 @@ export class PostgresProjectDatabase {
       tpl?.automationRules ??
       DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }));
 
+    const initialCategories = Array.from(
+      new Set(
+        (input.customCategories ?? [])
+          .map((c) => String(c).trim())
+          .filter(Boolean)
+      )
+    );
+
     await this.exec(
       `INSERT INTO projects (
          id, name, code, category, phase, status, description, client_name, target_go_live, tech_stack,
-         custom_phases_json, custom_fields_json, automation_rules_json, webhook_url, webhook_platform,
+         custom_phases_json, custom_categories_json, custom_fields_json, automation_rules_json, webhook_url, webhook_platform,
          team_members_json, created_at, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,$12,'','teams','[]',$13,$13)`,
+       ) VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8,$9,$10,$11,$12,$13,'','teams','[]',$14,$14)`,
       [
         id,
         cleanName,
@@ -529,6 +544,7 @@ export class PostgresProjectDatabase {
         cleanTargetGoLive,
         cleanTechStack,
         JSON.stringify(initialPhases),
+        JSON.stringify(initialCategories),
         JSON.stringify(initialFields),
         JSON.stringify(initialRules),
         now,
@@ -640,13 +656,20 @@ export class PostgresProjectDatabase {
         ? input.customPhases.map((p) => ({ ...p, isCustom: true }))
         : existing.customPhases;
 
+    const nextCategories =
+      input.customCategories !== undefined
+        ? Array.from(
+            new Set(input.customCategories.map((c) => String(c).trim()).filter(Boolean))
+          )
+        : existing.customCategories ?? [];
+
     await this.exec(
       `UPDATE projects SET
          name = $1, code = $2, category = $3, phase = $4, status = $5,
          description = $6, client_name = $7, target_go_live = $8, tech_stack = $9,
-         custom_phases_json = $10, custom_fields_json = $11, automation_rules_json = $12,
-         webhook_url = $13, webhook_platform = $14, team_members_json = $15, updated_at = $16
-       WHERE id = $17`,
+         custom_phases_json = $10, custom_categories_json = $11, custom_fields_json = $12, automation_rules_json = $13,
+         webhook_url = $14, webhook_platform = $15, team_members_json = $16, updated_at = $17
+       WHERE id = $18`,
       [
         input.name ?? existing.name,
         input.code ?? existing.code,
@@ -658,6 +681,7 @@ export class PostgresProjectDatabase {
         input.targetGoLive ?? existing.targetGoLive,
         input.techStack ?? existing.techStack,
         JSON.stringify(nextPhases),
+        JSON.stringify(nextCategories),
         JSON.stringify(input.customFields ?? existing.customFields ?? []),
         JSON.stringify(input.automationRules ?? existing.automationRules ?? []),
         input.webhookUrl ?? existing.webhookUrl ?? '',

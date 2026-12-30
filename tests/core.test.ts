@@ -1038,4 +1038,43 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  it('persists customCategories per project and stores/downloads/deletes real files in Project File Vault', async () => {
+    const dbPath = createTempDbPath();
+    const db = new VoxPilotDatabase(dbPath);
+    await db.init();
+    const created = createTestProject(db);
+
+    db.updateProject({
+      id: created.project.id,
+      customCategories: ['เอกสาร TOR', 'พัฒนา/ติดตั้ง', 'เอกสาร TOR'],
+    });
+
+    const content = Buffer.from('ไฟล์ทดสอบ Project Vault ภาษาไทย', 'utf-8').toString('base64');
+    const file = db.createProjectFile({
+      projectId: created.project.id,
+      fileName: 'สเปกโครงการ.txt',
+      mimeType: 'text/plain; charset=utf-8',
+      sizeBytes: Buffer.byteLength('ไฟล์ทดสอบ Project Vault ภาษาไทย', 'utf-8'),
+      category: 'tor',
+      note: 'Test spec file',
+      uploadedBy: 'Tester',
+      contentBase64: content,
+    });
+
+    const db2 = new VoxPilotDatabase(dbPath);
+    await db2.init();
+    const reloaded = db2.getProject(created.project.id)!;
+    expect(reloaded.customCategories).toEqual(['เอกสาร TOR', 'พัฒนา/ติดตั้ง']);
+
+    const list = db2.listProjectFiles(created.project.id);
+    expect(list.length).toBe(1);
+    expect(list[0].fileName).toBe('สเปกโครงการ.txt');
+    const full = db2.getProjectFileWithContent(file.id);
+    expect(Buffer.from(full!.contentBase64, 'base64').toString('utf-8')).toBe(
+      'ไฟล์ทดสอบ Project Vault ภาษาไทย'
+    );
+    expect(db2.deleteProjectFile(file.id)).toBe(true);
+    expect(db2.listProjectFiles(created.project.id).length).toBe(0);
+  });
 });
