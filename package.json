@@ -9,6 +9,7 @@
     "build:renderer": "vite build",
     "build:electron": "node scripts/build-electron.mjs",
     "build:server": "node scripts/build-server.mjs",
+    "build:api": "node scripts/build-api.mjs",
     "build:web": "npm run build:renderer && npm run build:server",
     "start:web": "node dist-server/server.cjs",
     "web": "npm run build:web && node dist-server/server.cjs",
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "mammoth": "^1.13.1",
+    "marked": "^15.0.7",
     "mssql": "^12.8.9",
     "pg": "^8.23.1",
     "sql.js": "^1.12.0",
@@ -41,7 +43,6 @@
     "electron-builder": "^25.1.8",
     "esbuild": "^0.25.0",
     "lucide-react": "^0.475.0",
-    "marked": "^15.0.7",
     "mermaid": "^13.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

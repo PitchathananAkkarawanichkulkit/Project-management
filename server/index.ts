@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { marked } from 'marked';
-import { VoxPilotDatabase } from '../electron/db';
-import { MssqlProjectDatabase } from './mssqlDb';
+import type { VoxPilotDatabase } from '../electron/db';
+import type { MssqlProjectDatabase } from './mssqlDb';
 import { PostgresProjectDatabase } from './postgresDb';
 import { runAiAssistant } from '../electron/ai';
 import {
@@ -281,7 +281,7 @@ export type ServerDbEngine = 'mssql' | 'postgres' | 'sqlite';
 function isTeamAuthDb(
   db: AnyProjectDb
 ): db is MssqlProjectDatabase | PostgresProjectDatabase {
-  return db instanceof MssqlProjectDatabase || db instanceof PostgresProjectDatabase;
+  return typeof (db as MssqlProjectDatabase).listUsers === 'function';
 }
 
 export interface ApiRequestHandlerOptions {
@@ -1044,7 +1044,8 @@ export async function startWebServer(options?: {
     db = pgDb;
     dbEngine = 'postgres';
   } else if (useMssql) {
-    const mssqlDb = new MssqlProjectDatabase({
+    const { MssqlProjectDatabase: MssqlCtor } = await import('./mssqlDb');
+    const mssqlDb = new MssqlCtor({
       server: process.env.MSSQL_SERVER || 'localhost',
       database: process.env.MSSQL_DATABASE || 'ProjectManagementPM',
       auth: (process.env.MSSQL_AUTH || 'windows').toLowerCase() === 'sql' ? 'sql' : 'windows',
@@ -1059,7 +1060,8 @@ export async function startWebServer(options?: {
     db = mssqlDb;
     dbEngine = 'mssql';
   } else {
-    const sqliteDb = new VoxPilotDatabase(defaultSqlitePath);
+    const { VoxPilotDatabase: SqliteCtor } = await import('../electron/db');
+    const sqliteDb = new SqliteCtor(defaultSqlitePath);
     await sqliteDb.init();
     db = sqliteDb;
     dbEngine = 'sqlite';

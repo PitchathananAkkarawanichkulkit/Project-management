@@ -1,8 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createApiRequestHandler } from '../server/index';
-import { PostgresProjectDatabase } from '../server/postgresDb';
+import { createApiRequestHandler } from './index';
+import { PostgresProjectDatabase } from './postgresDb';
 
-type ServerlessHandler = (req: IncomingMessage & { body?: unknown }, res: ServerResponse) => Promise<void>;
+type ServerlessHandler = (
+  req: IncomingMessage & { body?: unknown },
+  res: ServerResponse
+) => Promise<void>;
 
 let cachedHandlerPromise: Promise<ServerlessHandler> | null = null;
 
@@ -39,6 +42,7 @@ async function getOrInitHandler(): Promise<ServerlessHandler | null> {
 
 /**
  * Vercel Serverless Function catch-all entry point for /api/*
+ * Built to api/index.js via scripts/build-api.mjs
  * Rewritten via vercel.json: /api/(.*) -> /api?__route=$1
  */
 export default async function handler(
@@ -46,8 +50,10 @@ export default async function handler(
   res: ServerResponse
 ): Promise<void> {
   try {
-    // Reconstruct clean /api/<route> URL from vercel.json rewrite query param
-    const parsedUrl = new URL(req.url ?? '/api/health', `https://${req.headers.host ?? 'localhost'}`);
+    const parsedUrl = new URL(
+      req.url ?? '/api/health',
+      `https://${req.headers.host ?? 'localhost'}`
+    );
     const rewrittenRoute = parsedUrl.searchParams.get('__route');
     if (rewrittenRoute !== null) {
       parsedUrl.searchParams.delete('__route');
@@ -61,7 +67,7 @@ export default async function handler(
         ok: false,
         unconfigured: true,
         error:
-          'DATABASE_URL is not configured yet. Add your Supabase PostgreSQL connection string in Vercel Environment Variables to enable 24/7 Cloud Team Database.',
+          'DATABASE_URL is not configured yet. Add your Supabase PostgreSQL connection string in Vercel Environment Variables.',
       });
       res.writeHead(503, {
         'Content-Type': 'application/json; charset=utf-8',
@@ -74,6 +80,7 @@ export default async function handler(
     await appHandler(req, res);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    console.error('[vercel-api] Error:', message);
     const payload = JSON.stringify({ ok: false, error: message });
     if (!res.headersSent) {
       res.writeHead(500, {
