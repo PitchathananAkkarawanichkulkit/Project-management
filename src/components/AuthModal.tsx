@@ -154,8 +154,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="font-bold">
               {authStatus.dbEngine === 'postgres'
                 ? 'Supabase PostgreSQL (Cloud 24/7 Connected)'
-                : authStatus.dbEngine === 'mssql'
-                ? 'Microsoft SQL Server (Connected)'
                 : authStatus.dbEngine === 'sqlite'
                 ? 'Local SQLite Database'
                 : 'Browser Standalone Storage'}

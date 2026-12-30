@@ -1263,18 +1263,14 @@ export function App() {
 
           {/* Right: Team Auth/DB + Install PWA + Share + Theme Customizer + TH/EN + Bell + Avatar */}
           <div className="flex items-center gap-1.5">
-            {(authStatus.dbEngine === 'mssql' || authStatus.dbEngine === 'postgres') && (
+            {authStatus.dbEngine === 'postgres' && (
               <button
                 type="button"
                 onClick={() => setShowAuthModal(true)}
                 title={tr(
                   lang,
-                  authStatus.dbEngine === 'postgres'
-                    ? 'Supabase PostgreSQL (Cloud 24/7) เชื่อมต่อแล้ว · คลิกเพื่อจัดการบัญชีทีม & สิทธิ์'
-                    : 'Microsoft SQL Server เชื่อมต่อแล้ว · คลิกเพื่อจัดการบัญชีทีม & สิทธิ์',
-                  authStatus.dbEngine === 'postgres'
-                    ? 'Supabase PostgreSQL (Cloud 24/7) connected · Click to manage team accounts & roles'
-                    : 'Microsoft SQL Server connected · Click to manage team accounts & roles'
+                  'Supabase PostgreSQL (Cloud 24/7) เชื่อมต่อแล้ว · คลิกเพื่อจัดการบัญชีทีม & สิทธิ์',
+                  'Supabase PostgreSQL (Cloud 24/7) connected · Click to manage team accounts & roles'
                 )}
                 className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100 transition"
               >
@@ -1283,9 +1279,7 @@ export function App() {
                 <span>
                   {authStatus.user
                     ? `${authStatus.user.displayName} (${authStatus.user.role})`
-                    : authStatus.dbEngine === 'postgres'
-                    ? 'Supabase DB'
-                    : 'MS SQL'}
+                    : 'Supabase DB'}
                 </span>
               </button>
             )}

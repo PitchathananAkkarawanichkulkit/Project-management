@@ -47,7 +47,14 @@ import type {
   UserRole,
   WebhookPlatform,
 } from '../shared/types';
-import type { StoredUserRecord } from './mssqlDb';
+export interface StoredUserRecord {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  passwordHash: string;
+  createdAt: string;
+}
 
 export interface PostgresConfig {
   connectionString: string;

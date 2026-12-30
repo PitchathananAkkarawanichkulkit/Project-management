@@ -115,7 +115,7 @@ export interface AuthUser {
 export interface AuthStatus {
   user: AuthUser | null;
   hasUsers: boolean;
-  dbEngine: 'mssql' | 'postgres' | 'sqlite' | 'browser';
+  dbEngine: 'postgres' | 'sqlite' | 'browser';
 }
 
 export type CustomFieldType = 'text' | 'number' | 'select';

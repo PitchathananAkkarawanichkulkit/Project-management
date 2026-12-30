@@ -519,7 +519,7 @@ interface SettingsModalProps {
   lang: AppLanguage;
   settings: AppSettings;
   dbPath: string;
-  dbEngine?: 'mssql' | 'postgres' | 'sqlite' | 'browser';
+  dbEngine?: 'postgres' | 'sqlite' | 'browser';
   onClose: () => void;
   onSave: (partial: Partial<AppSettings>) => Promise<void>;
   onDatabaseRestored: () => Promise<void>;
@@ -592,13 +592,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const dbEngineLabel =
     dbEngine === 'postgres'
       ? 'Supabase PostgreSQL (Cloud 24/7)'
-      : dbEngine === 'mssql'
-      ? 'Microsoft SQL Server'
       : dbEngine === 'browser'
       ? tr(lang, 'พื้นที่จัดเก็บบนเบราว์เซอร์ (Standalone)', 'Browser Standalone Storage')
-      : tr(lang, 'ฐานข้อมูล SQLite ในเครื่อง', 'Local SQLite Database');
+      : tr(lang, 'ฐานข้อมูล SQLite (Desktop/Offline)', 'Local SQLite Database');
 
-  const isJsonBackupEngine = dbEngine === 'postgres' || dbEngine === 'mssql';
+  const isJsonBackupEngine = dbEngine === 'postgres';
 
   const handleBackup = async () => {
     const res = await window.voxpilot.db.backup();
@@ -866,17 +864,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
           {isJsonBackupEngine && (
             <p className="mt-2 text-[11px] text-slate-500">
-              {dbEngine === 'postgres'
-                ? tr(
-                    lang,
-                    'ฐานข้อมูลรันอยู่บน Supabase Cloud ตลอด 24 ชม. พร้อมระบบสำรองข้อมูลอัตโนมัติ (สามารถดาวน์โหลด JSON Backup ด้านบนเก็บไว้เพิ่มเติมได้)',
-                    'Database runs 24/7 on Supabase Cloud. Download a JSON snapshot above anytime.'
-                  )
-                : tr(
-                    lang,
-                    'สำหรับการกู้คืนฐานข้อมูล Microsoft SQL Server (.bak) แนะนำทำผ่าน SQL Server Management Studio (SSMS)',
-                    'To restore Microsoft SQL Server (.bak) backups, use SQL Server Management Studio (SSMS).'
-                  )}
+              {tr(
+                lang,
+                'ฐานข้อมูลรันอยู่บน Supabase Cloud ตลอด 24 ชม. พร้อมระบบสำรองข้อมูลอัตโนมัติ (สามารถดาวน์โหลด JSON Backup ด้านบนเก็บไว้เพิ่มเติมได้)',
+                'Database runs 24/7 on Supabase Cloud. Download a JSON snapshot above anytime.'
+              )}
             </p>
           )}
         </div>

@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { marked } from 'marked';
 import type { VoxPilotDatabase } from '../electron/db';
-import type { MssqlProjectDatabase } from './mssqlDb';
 import { PostgresProjectDatabase } from './postgresDb';
 import { runAiAssistant } from '../electron/ai';
 import {
@@ -275,13 +274,11 @@ function resolveDefaultDbPath(): string {
   return targetPath;
 }
 
-export type AnyProjectDb = VoxPilotDatabase | MssqlProjectDatabase | PostgresProjectDatabase;
-export type ServerDbEngine = 'mssql' | 'postgres' | 'sqlite';
+export type AnyProjectDb = VoxPilotDatabase | PostgresProjectDatabase;
+export type ServerDbEngine = 'postgres' | 'sqlite';
 
-function isTeamAuthDb(
-  db: AnyProjectDb
-): db is MssqlProjectDatabase | PostgresProjectDatabase {
-  return typeof (db as MssqlProjectDatabase).listUsers === 'function';
+function isTeamAuthDb(db: AnyProjectDb): db is PostgresProjectDatabase {
+  return typeof (db as PostgresProjectDatabase).listUsers === 'function';
 }
 
 export interface ApiRequestHandlerOptions {
@@ -359,7 +356,7 @@ export function createApiRequestHandler(opts: ApiRequestHandlerOptions) {
           if (!isTeamAuthDb(db)) {
             return sendJson(res, 400, {
               ok: false,
-              error: 'Team Auth requires Microsoft SQL Server or Supabase PostgreSQL mode',
+              error: 'Team Auth requires Supabase PostgreSQL mode',
             });
           }
           const body = await readJsonBody<{ username: string; password: string }>(req);
@@ -381,7 +378,7 @@ export function createApiRequestHandler(opts: ApiRequestHandlerOptions) {
           if (!isTeamAuthDb(db)) {
             return sendJson(res, 400, {
               ok: false,
-              error: 'Team Auth requires Microsoft SQL Server or Supabase PostgreSQL mode',
+              error: 'Team Auth requires Supabase PostgreSQL mode',
             });
           }
           const body = await readJsonBody<{
@@ -953,10 +950,7 @@ ${tasksMd || '-'}
         if (method === 'POST' && pathname === '/api/db/restore') {
           if (isTeamAuthDb(db)) {
             return sendJson(res, 400, {
-              error:
-                dbEngine === 'postgres'
-                  ? 'Use Supabase Dashboard / pg_restore to restore PostgreSQL backups'
-                  : 'Use SQL Server Management Studio (SSMS) to restore Microsoft SQL Server backups',
+              error: 'Use Supabase Dashboard / pg_restore to restore PostgreSQL backups',
             });
           }
           const body = await readRawBody(req);
@@ -1021,44 +1015,23 @@ export async function startWebServer(options?: {
   const host = options?.host ?? process.env.HOST ?? '0.0.0.0';
   const port = options?.port ?? Number(process.env.PORT || 3000);
 
-  const dbTypeEnv = (process.env.DATABASE_TYPE || '').toLowerCase();
-  const pgConnStr =
+  const pgConnStr = (
     process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||
     process.env.SUPABASE_DB_URL ||
-    '';
+    ''
+  ).trim();
 
-  const usePostgres =
-    !options?.dbPath && (dbTypeEnv === 'postgres' || dbTypeEnv === 'postgresql' || (dbTypeEnv === '' && Boolean(pgConnStr)));
-  const useMssql =
-    !options?.dbPath &&
-    !usePostgres &&
-    (dbTypeEnv === 'mssql' || Boolean(process.env.MSSQL_SERVER));
+  const usePostgres = !options?.dbPath && Boolean(pgConnStr) && !pgConnStr.includes('[YOUR-PASSWORD]');
 
   let db: AnyProjectDb;
   let dbEngine: ServerDbEngine = 'sqlite';
 
-  if (usePostgres && pgConnStr) {
+  if (usePostgres) {
     const pgDb = new PostgresProjectDatabase({ connectionString: pgConnStr });
     await pgDb.init();
     db = pgDb;
     dbEngine = 'postgres';
-  } else if (useMssql) {
-    const { MssqlProjectDatabase: MssqlCtor } = await import('./mssqlDb');
-    const mssqlDb = new MssqlCtor({
-      server: process.env.MSSQL_SERVER || 'localhost',
-      database: process.env.MSSQL_DATABASE || 'ProjectManagementPM',
-      auth: (process.env.MSSQL_AUTH || 'windows').toLowerCase() === 'sql' ? 'sql' : 'windows',
-      odbcDriver: process.env.MSSQL_ODBC_DRIVER || 'ODBC Driver 18 for SQL Server',
-      port: process.env.MSSQL_PORT ? Number(process.env.MSSQL_PORT) : 1433,
-      user: process.env.MSSQL_USER || '',
-      password: process.env.MSSQL_PASSWORD || '',
-      encrypt: process.env.MSSQL_ENCRYPT === 'true',
-      trustServerCertificate: process.env.MSSQL_TRUST_CERT !== 'false',
-    });
-    await mssqlDb.init(defaultSqlitePath);
-    db = mssqlDb;
-    dbEngine = 'mssql';
   } else {
     const { VoxPilotDatabase: SqliteCtor } = await import('../electron/db');
     const sqliteDb = new SqliteCtor(defaultSqlitePath);
@@ -1147,13 +1120,7 @@ export async function startWebServer(options?: {
       console.log(`  Network:  ${netUrl}`);
     }
     console.log(
-      `  Engine:   ${
-        dbEngine === 'postgres'
-          ? 'PostgreSQL (Supabase)'
-          : dbEngine === 'mssql'
-          ? 'Microsoft SQL Server'
-          : 'SQLite'
-      }`
+      `  Engine:   ${dbEngine === 'postgres' ? 'Supabase PostgreSQL' : 'SQLite'}`
     );
     console.log(`  Database: ${db.getPath()}`);
     console.log('=======================================================');

@@ -12,7 +12,7 @@ await esbuild.build({
   format: 'cjs',
   target: 'node20',
   outfile: path.join(outDir, 'index.js'),
-  external: ['pg', 'pg-native', 'mammoth', 'unpdf', 'xlsx', 'sql.js', 'mssql', 'msnodesqlv8'],
+  external: ['pg', 'pg-native', 'mammoth', 'unpdf', 'xlsx', 'sql.js'],
   footer: {
     js: '\nif (module.exports && typeof module.exports.default === "function") { module.exports = module.exports.default; }\n',
   },
