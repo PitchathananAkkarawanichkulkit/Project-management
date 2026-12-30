@@ -58,6 +58,10 @@ import {
 import { buildInboxNotifications, loadArchivedInboxIds } from '@shared/inbox';
 import { buildProjectIcs, buildTaskNotificationText } from '@shared/integrations';
 import {
+  formatDependencyBlockedMessage,
+  getUnresolvedDependencies,
+} from '@shared/automation';
+import {
   createCustomPhaseDefinition,
   getAllPhases,
   PROJECT_CATEGORIES,
@@ -865,6 +869,17 @@ export function App() {
 
   const handleCreateTask = async (input: CreateTaskInput) => {
     if (guardReadOnly()) return;
+    if ((input.status ?? 'todo') === 'done' && (input.dependsOn?.length ?? 0) > 0) {
+      const taskPool = [
+        ...(bundle?.tasks ?? []),
+        ...allTasks.filter((t) => !bundle?.tasks.some((bt) => bt.id === t.id)),
+      ];
+      const unresolved = getUnresolvedDependencies(input.dependsOn, taskPool);
+      if (unresolved.length > 0) {
+        flashToast(formatDependencyBlockedMessage(unresolved, lang), 'err');
+        return;
+      }
+    }
     try {
       const created = await window.voxpilot.tasks.create(input);
       if (bundle && bundle.project.id === created.projectId) {
@@ -896,6 +911,24 @@ export function App() {
 
   const handleUpdateTask = async (input: UpdateTaskInput) => {
     if (guardReadOnly()) return;
+    const taskPool = [
+      ...(bundle?.tasks ?? []),
+      ...allTasks.filter((t) => !bundle?.tasks.some((bt) => bt.id === t.id)),
+    ];
+    const existingTask = taskPool.find((t) => t.id === input.id);
+    if (existingTask && input.status === 'done') {
+      const candidateDeps =
+        input.dependsOn !== undefined ? input.dependsOn : existingTask.dependsOn ?? [];
+      const unresolved = getUnresolvedDependencies(
+        candidateDeps,
+        taskPool,
+        existingTask.id
+      );
+      if (unresolved.length > 0) {
+        flashToast(formatDependencyBlockedMessage(unresolved, lang), 'err');
+        return;
+      }
+    }
     const prevBundle = bundle;
     const prevAllTasks = allTasks;
     // 0ms optimistic update (functional updater prevents race conditions during bulk saves)

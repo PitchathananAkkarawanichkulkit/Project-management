@@ -26,6 +26,10 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  formatDependencyBlockedMessage,
+  getUnresolvedDependencies,
+} from '@shared/automation';
 import { formatMinutesAsDuration } from '@shared/integrations';
 import { priorityLabel, statusLabel, tr } from '@shared/i18n';
 import type {
@@ -216,6 +220,22 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                   onClick={async () => {
                     const nextStatus: TaskStatus =
                       editForm.status === 'done' ? 'in_progress' : 'done';
+                    if (nextStatus === 'done') {
+                      const unresolved = getUnresolvedDependencies(
+                        editForm.dependsOn,
+                        tasks,
+                        editingTask.id
+                      );
+                      if (unresolved.length > 0) {
+                        await onUpdateTask({
+                          id: editingTask.id,
+                          status: 'done',
+                          dependsOn: editForm.dependsOn,
+                          actor: myName || 'Team',
+                        });
+                        return;
+                      }
+                    }
                     setEditForm((prev) => ({ ...prev, status: nextStatus }));
                     await onUpdateTask({
                       id: editingTask.id,
@@ -223,23 +243,41 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                       actor: myName || 'Team',
                     });
                   }}
+                  title={
+                    editForm.status !== 'done' &&
+                    getUnresolvedDependencies(editForm.dependsOn, tasks, editingTask.id).length > 0
+                      ? formatDependencyBlockedMessage(
+                          getUnresolvedDependencies(editForm.dependsOn, tasks, editingTask.id),
+                          lang
+                        )
+                      : undefined
+                  }
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                     editForm.status === 'done'
                       ? 'border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : getUnresolvedDependencies(editForm.dependsOn, tasks, editingTask.id).length > 0
+                      ? 'border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-50'
                       : 'border-[#E2E8F0] bg-white text-slate-900 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
                   }`}
                 >
-                  <span
-                    className={`flex h-4 w-4 items-center justify-center rounded-full border ${
-                      editForm.status === 'done'
-                        ? 'border-emerald-500 bg-emerald-500 text-white'
-                        : 'border-slate-300 text-slate-400'
-                    }`}
-                  >
-                    <Check className="h-2.5 w-2.5 stroke-[3]" />
-                  </span>
+                  {editForm.status !== 'done' &&
+                  getUnresolvedDependencies(editForm.dependsOn, tasks, editingTask.id).length > 0 ? (
+                    <Lock className="h-3.5 w-3.5 text-rose-600" />
+                  ) : (
+                    <span
+                      className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                        editForm.status === 'done'
+                          ? 'border-emerald-500 bg-emerald-500 text-white'
+                          : 'border-slate-300 text-slate-400'
+                      }`}
+                    >
+                      <Check className="h-2.5 w-2.5 stroke-[3]" />
+                    </span>
+                  )}
                   {editForm.status === 'done'
                     ? tr(lang, 'เสร็จสิ้นแล้ว', 'Completed')
+                    : getUnresolvedDependencies(editForm.dependsOn, tasks, editingTask.id).length > 0
+                    ? tr(lang, 'รองานก่อนเสร็จ', 'Blocked by Dependency')
                     : tr(lang, 'ทำเครื่องหมายว่าเสร็จสิ้น', 'Mark complete')}
                 </button>
 
@@ -560,17 +598,50 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                   <div className="col-span-8">
                     <select
                       value={editForm.status}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, status: e.target.value as TaskStatus })
-                      }
+                      onChange={(e) => {
+                        const nextStatus = e.target.value as TaskStatus;
+                        if (nextStatus === 'done') {
+                          const unresolved = getUnresolvedDependencies(
+                            editForm.dependsOn,
+                            tasks,
+                            editingTask.id
+                          );
+                          if (unresolved.length > 0) {
+                            void onUpdateTask({
+                              id: editingTask.id,
+                              status: 'done',
+                              dependsOn: editForm.dependsOn,
+                              actor: myName || 'Team',
+                            });
+                            return;
+                          }
+                        }
+                        setEditForm({ ...editForm, status: nextStatus });
+                      }}
                       className="w-full rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
                     >
                       <option value="todo">{statusLabel('todo', lang)}</option>
                       <option value="pending">{statusLabel('pending', lang)}</option>
                       <option value="in_progress">{statusLabel('in_progress', lang)}</option>
                       <option value="hold">{statusLabel('hold', lang)}</option>
-                      <option value="done">{statusLabel('done', lang)}</option>
+                      <option value="done">
+                        {statusLabel('done', lang)}
+                        {getUnresolvedDependencies(editForm.dependsOn, tasks, editingTask.id)
+                          .length > 0
+                          ? ` (${tr(lang, 'ล็อก - รองานก่อนเสร็จ', 'Locked')})`
+                          : ''}
+                      </option>
                     </select>
+                    {getUnresolvedDependencies(editForm.dependsOn, tasks, editingTask.id).length >
+                      0 && (
+                      <p className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-medium text-rose-600">
+                        <Lock className="h-3 w-3 shrink-0" />
+                        {formatDependencyBlockedMessage(
+                          getUnresolvedDependencies(editForm.dependsOn, tasks, editingTask.id),
+                          lang
+                        )}
+                      </p>
+                    )}
                   </div>
                 </div>
 

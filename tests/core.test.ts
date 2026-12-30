@@ -1077,4 +1077,117 @@ describe('General Project Management SQLite database, Importer & AI Co-Pilot', (
     expect(db2.deleteProjectFile(file.id)).toBe(true);
     expect(db2.listProjectFiles(created.project.id).length).toBe(0);
   });
+
+  it('blocks completing a task (and auto-complete rules) until prerequisite Dependencies are done, returning HTTP 409', async () => {
+    const dbPath = createTempDbPath();
+    const handle = await startWebServer({
+      host: '127.0.0.1',
+      port: 0,
+      dbPath,
+      silent: true,
+    });
+
+    try {
+      const base = `http://127.0.0.1:${handle.port}`;
+      const prjRes = await fetch(`${base}/api/projects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Dependency Gate Test' }),
+      });
+      expect(prjRes.status).toBe(201);
+      const prjBundle = (await prjRes.json()) as { project: { id: string } };
+      const projectId = prjBundle.project.id;
+
+      // Create prerequisite task (not done)
+      const parentRes = await fetch(`${base}/api/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, title: 'Design Database', phase: '', status: 'in_progress' }),
+      });
+      const parent = (await parentRes.json()) as { id: string; title: string };
+
+      // Creating a task already marked done with unfinished dependency must fail with 409
+      const badCreateRes = await fetch(`${base}/api/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId,
+          title: 'Deploy Production',
+          phase: '',
+          status: 'done',
+          dependsOn: [parent.id],
+        }),
+      });
+      expect(badCreateRes.status).toBe(409);
+      const badCreateJson = (await badCreateRes.json()) as { code?: string };
+      expect(badCreateJson.code).toBe('DEPENDENCY_BLOCKED');
+
+      // Create child task depending on parent
+      const childRes = await fetch(`${base}/api/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId,
+          title: 'Deploy Production',
+          phase: '',
+          status: 'todo',
+          dependsOn: [parent.id],
+          subtasks: [{ id: 's1', title: 'Checklist', owner: '', isCompleted: false }],
+        }),
+      });
+      const child = (await childRes.json()) as { id: string };
+
+      // Directly closing child via PATCH must fail with 409 and list prerequisite title
+      const blockedRes = await fetch(`${base}/api/tasks/${child.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'done' }),
+      });
+      expect(blockedRes.status).toBe(409);
+      const blockedJson = (await blockedRes.json()) as {
+        error: string;
+        code?: string;
+        unresolvedDependencies?: Array<{ id: string; title: string }>;
+      };
+      expect(blockedJson.code).toBe('DEPENDENCY_BLOCKED');
+      expect(blockedJson.unresolvedDependencies?.[0]?.id).toBe(parent.id);
+      expect(blockedJson.error).toContain('Design Database');
+
+      // Completing all subtasks must save subtasks cleanly WITHOUT auto-closing blocked parent task
+      const subDoneRes = await fetch(`${base}/api/tasks/${child.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subtasks: [{ id: 's1', title: 'Checklist', owner: '', isCompleted: true }],
+        }),
+      });
+      expect(subDoneRes.status).toBe(200);
+      const subDone = (await subDoneRes.json()) as {
+        status: string;
+        subtasks: Array<{ isCompleted: boolean }>;
+      };
+      expect(subDone.subtasks[0].isCompleted).toBe(true);
+      expect(subDone.status).not.toBe('done');
+
+      // Complete prerequisite task
+      const finishParentRes = await fetch(`${base}/api/tasks/${parent.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'done' }),
+      });
+      expect(finishParentRes.status).toBe(200);
+
+      // Now closing child must succeed
+      const finishChildRes = await fetch(`${base}/api/tasks/${child.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'done' }),
+      });
+      expect(finishChildRes.status).toBe(200);
+      const finishedChild = (await finishChildRes.json()) as { status: string };
+      expect(finishedChild.status).toBe('done');
+    } finally {
+      await handle.close();
+    }
+  });
 });

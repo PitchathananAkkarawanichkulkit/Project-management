@@ -54,6 +54,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
+import { getUnresolvedDependencies } from '@shared/automation';
 import { formatMinutesAsDuration } from '@shared/integrations';
 import { priorityLabel, statusLabel, tr } from '@shared/i18n';
 import type {
@@ -517,6 +518,22 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTask || !editForm.title.trim()) return;
+    if (editForm.status === 'done') {
+      const unresolved = getUnresolvedDependencies(
+        editForm.dependsOn,
+        tasks,
+        editingTask.id
+      );
+      if (unresolved.length > 0) {
+        await onUpdateTask({
+          id: editingTask.id,
+          status: 'done',
+          dependsOn: editForm.dependsOn,
+          actor: myName || 'Team',
+        });
+        return;
+      }
+    }
     await onUpdateTask({
       id: editingTask.id,
       title: editForm.title.trim(),
@@ -927,7 +944,11 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             )}
             {unresolvedDeps.length > 0 && (
               <span
-                title={unresolvedDeps.map((d) => d.title).join(', ')}
+                title={`${tr(
+                  lang,
+                  'ปิดงานไม่ได้จนกว่างานต่อไปนี้จะเสร็จ: ',
+                  'Blocked from Done until finished: '
+                )}${unresolvedDeps.map((d) => d.title).join(', ')}`}
                 className="inline-flex items-center gap-0.5 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600"
               >
                 <Lock className="h-2.5 w-2.5" />

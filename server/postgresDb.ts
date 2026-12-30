@@ -8,6 +8,8 @@ import {
 import {
   applyTaskUpdateWithRules,
   DEFAULT_AUTOMATION_RULES,
+  DependencyBlockedError,
+  getUnresolvedDependencies,
 } from '../shared/automation';
 import { getBlueprintForCategory, getDocumentTemplate } from '../shared/templates';
 import type {
@@ -750,6 +752,23 @@ export class PostgresProjectDatabase {
   }
 
   async createTask(input: CreateTaskInput): Promise<Task> {
+    if ((input.status ?? 'todo') === 'done' && (input.dependsOn?.length ?? 0) > 0) {
+      const depRows = await this.queryAll<{ id: string; title: string; status: string }>(
+        'SELECT id, title, status FROM tasks WHERE id = ANY($1::text[])',
+        [input.dependsOn]
+      );
+      const unresolved = getUnresolvedDependencies(
+        input.dependsOn,
+        depRows.map((d) => ({
+          id: String(d.id),
+          title: String(d.title),
+          status: String(d.status) as Task['status'],
+        }))
+      );
+      if (unresolved.length > 0) {
+        throw new DependencyBlockedError(unresolved);
+      }
+    }
     const id = makeId('tsk');
     const now = nowIso();
     const owner = (input.owner ?? input.assignee ?? '').trim();
@@ -825,7 +844,45 @@ export class PostgresProjectDatabase {
       ? safeJson<AutomationRule[]>(rawRules, DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r })))
       : DEFAULT_AUTOMATION_RULES;
 
-    const { next: merged } = applyTaskUpdateWithRules(existing, input, rules);
+    const candidateDeps = (
+      input.dependsOn !== undefined ? input.dependsOn : existing.dependsOn ?? []
+    ).filter((d) => d && d !== existing.id);
+    const hasAutoCompleteRule =
+      existing.status !== 'done' &&
+      input.subtasks !== undefined &&
+      input.status === undefined &&
+      rules.some(
+        (r) =>
+          r.enabled &&
+          r.trigger === 'all_subtasks_done' &&
+          r.action === 'mark_task_done'
+      );
+    let blockAutoComplete = false;
+    if (candidateDeps.length > 0 && (input.status === 'done' || hasAutoCompleteRule)) {
+      const depRows = await this.queryAll<{ id: string; title: string; status: string }>(
+        'SELECT id, title, status FROM tasks WHERE id = ANY($1::text[])',
+        [candidateDeps]
+      );
+      const unresolved = getUnresolvedDependencies(
+        candidateDeps,
+        depRows.map((d) => ({
+          id: String(d.id),
+          title: String(d.title),
+          status: String(d.status) as Task['status'],
+        })),
+        existing.id
+      );
+      if (unresolved.length > 0) {
+        if (input.status === 'done') {
+          throw new DependencyBlockedError(unresolved);
+        }
+        blockAutoComplete = true;
+      }
+    }
+
+    const { next: merged } = applyTaskUpdateWithRules(existing, input, rules, undefined, {
+      blockAutoComplete,
+    });
     const now = nowIso();
 
     const [updatedRows] = await Promise.all([

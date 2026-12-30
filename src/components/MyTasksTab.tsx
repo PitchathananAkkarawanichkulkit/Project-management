@@ -11,11 +11,16 @@ import {
   Diamond,
   ExternalLink,
   FolderKanban,
+  Lock,
   Plus,
   Search,
   UserCheck,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
+import {
+  formatDependencyBlockedMessage,
+  getUnresolvedDependencies,
+} from '@shared/automation';
 import { priorityLabel, statusLabel, tr } from '@shared/i18n';
 import type {
   AppLanguage,
@@ -506,6 +511,12 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                   ) : (
                     bucket.items.map((task) => {
                       const isDone = task.status === 'done';
+                      const unresolvedDeps = getUnresolvedDependencies(
+                        task.dependsOn,
+                        allTasks,
+                        task.id
+                      );
+                      const isDepBlocked = !isDone && unresolvedDeps.length > 0;
                       const phaseName =
                         task.projectPhases.find((p) => p.id === task.phase)?.shortLabel ??
                         task.phase;
@@ -537,13 +548,26 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                                   actor: myName || 'Team',
                                 })
                               }
+                              title={
+                                isDepBlocked
+                                  ? formatDependencyBlockedMessage(unresolvedDeps, lang)
+                                  : isDone
+                                  ? tr(lang, 'ยกเลิกเสร็จสิ้น', 'Mark incomplete')
+                                  : tr(lang, 'ทำเครื่องหมายว่าเสร็จสิ้น', 'Mark complete')
+                              }
                               className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
                                 isDone
                                   ? 'border-emerald-500 bg-emerald-500 text-white'
+                                  : isDepBlocked
+                                  ? 'border-rose-200 bg-rose-50 text-rose-500 hover:border-rose-400'
                                   : 'border-slate-300 bg-white text-transparent hover:border-emerald-500 hover:text-emerald-500'
                               } ${isReadOnly ? 'cursor-default opacity-70' : ''}`}
                             >
-                              <Check className="h-3 w-3 stroke-[3]" />
+                              {isDepBlocked ? (
+                                <Lock className="h-2.5 w-2.5 stroke-[2.5]" />
+                              ) : (
+                                <Check className="h-3 w-3 stroke-[3]" />
+                              )}
                             </button>
 
                             {task.isMilestone && (
@@ -559,6 +583,16 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                             >
                               {task.title}
                             </button>
+
+                            {isDepBlocked && (
+                              <span
+                                title={formatDependencyBlockedMessage(unresolvedDeps, lang)}
+                                className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600"
+                              >
+                                <Lock className="h-2.5 w-2.5" />
+                                {tr(lang, `รอ ${unresolvedDeps.length}`, `Wait ${unresolvedDeps.length}`)}
+                              </span>
+                            )}
 
                             {showSubtaskBadge && (
                               <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">

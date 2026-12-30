@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { daysUntilDate } from '@shared/advisor';
+import { formatDependencyBlockedMessage } from '@shared/automation';
 import { formatMinutesAsDuration } from '@shared/integrations';
 import { priorityLabel, statusLabel, tr } from '@shared/i18n';
 import type {
@@ -778,15 +779,23 @@ export const TaskTableView: React.FC<TaskTableViewProps> = ({
                 title={
                   isDone
                     ? tr(lang, 'ยกเลิกเสร็จสิ้น', 'Mark incomplete')
+                    : unresolvedDeps.length > 0
+                    ? formatDependencyBlockedMessage(unresolvedDeps, lang)
                     : tr(lang, 'ทำเครื่องหมายว่าเสร็จสิ้น', 'Mark complete')
                 }
                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
                   isDone
                     ? 'border-emerald-500 bg-emerald-500 text-white'
+                    : unresolvedDeps.length > 0
+                    ? 'border-rose-200 bg-rose-50 text-rose-500 hover:border-rose-400'
                     : 'border-slate-300 bg-white text-transparent hover:border-emerald-500 hover:text-emerald-500'
                 }`}
               >
-                <Check className="h-3 w-3 stroke-[3]" />
+                {!isDone && unresolvedDeps.length > 0 ? (
+                  <Lock className="h-2.5 w-2.5 stroke-[2.5]" />
+                ) : (
+                  <Check className="h-3 w-3 stroke-[3]" />
+                )}
               </button>
 
               {task.isMilestone && (

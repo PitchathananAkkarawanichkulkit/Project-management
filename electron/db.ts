@@ -10,6 +10,8 @@ import {
 import {
   applyTaskUpdateWithRules,
   DEFAULT_AUTOMATION_RULES,
+  DependencyBlockedError,
+  getUnresolvedDependencies,
 } from '../shared/automation';
 import { getBlueprintForCategory, getDocumentTemplate } from '../shared/templates';
 import type {
@@ -924,6 +926,27 @@ export class VoxPilotDatabase {
   }
 
   createTask(input: CreateTaskInput): Task {
+    if ((input.status ?? 'todo') === 'done' && (input.dependsOn?.length ?? 0) > 0) {
+      const ids = Array.from(new Set(input.dependsOn!.filter(Boolean)));
+      if (ids.length > 0) {
+        const placeholders = ids.map(() => '?').join(',');
+        const depRows = this.queryAll<{ id: string; title: string; status: string }>(
+          `SELECT id, title, status FROM tasks WHERE id IN (${placeholders})`,
+          ids
+        );
+        const unresolved = getUnresolvedDependencies(
+          ids,
+          depRows.map((d) => ({
+            id: String(d.id),
+            title: String(d.title),
+            status: String(d.status) as Task['status'],
+          }))
+        );
+        if (unresolved.length > 0) {
+          throw new DependencyBlockedError(unresolved);
+        }
+      }
+    }
     const id = makeId('tsk');
     const now = nowIso();
     const existingCount = this.queryAll<{ cnt: number }>(
@@ -984,13 +1007,49 @@ export class VoxPilotDatabase {
     if (rows.length === 0) return null;
     const existing = this.mapTaskRow(rows[0]);
     const project = this.getProject(existing.projectId);
+    const rules = project?.automationRules ?? [];
+    const candidateDeps = (
+      input.dependsOn !== undefined ? input.dependsOn : existing.dependsOn ?? []
+    ).filter((d) => d && d !== existing.id);
+    const hasAutoCompleteRule =
+      existing.status !== 'done' &&
+      input.subtasks !== undefined &&
+      input.status === undefined &&
+      rules.some(
+        (r) =>
+          r.enabled &&
+          r.trigger === 'all_subtasks_done' &&
+          r.action === 'mark_task_done'
+      );
+    let blockAutoComplete = false;
+    if (candidateDeps.length > 0 && (input.status === 'done' || hasAutoCompleteRule)) {
+      const uniqueIds = Array.from(new Set(candidateDeps));
+      const placeholders = uniqueIds.map(() => '?').join(',');
+      const depRows = this.queryAll<{ id: string; title: string; status: string }>(
+        `SELECT id, title, status FROM tasks WHERE id IN (${placeholders})`,
+        uniqueIds
+      );
+      const unresolved = getUnresolvedDependencies(
+        uniqueIds,
+        depRows.map((d) => ({
+          id: String(d.id),
+          title: String(d.title),
+          status: String(d.status) as Task['status'],
+        })),
+        existing.id
+      );
+      if (unresolved.length > 0) {
+        if (input.status === 'done') {
+          throw new DependencyBlockedError(unresolved);
+        }
+        blockAutoComplete = true;
+      }
+    }
+
     const now = nowIso();
-    const { next } = applyTaskUpdateWithRules(
-      existing,
-      input,
-      project?.automationRules ?? [],
-      now
-    );
+    const { next } = applyTaskUpdateWithRules(existing, input, rules, now, {
+      blockAutoComplete,
+    });
     this.run(
       `UPDATE tasks SET
         title = ?, description = ?, phase = ?, status = ?, priority = ?,

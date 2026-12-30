@@ -9,6 +9,8 @@ import {
 import {
   applyTaskUpdateWithRules,
   DEFAULT_AUTOMATION_RULES,
+  DependencyBlockedError,
+  getUnresolvedDependencies,
 } from '../shared/automation';
 import { formatWebhookPayload } from '../shared/integrations';
 import {
@@ -624,6 +626,12 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
       },
       create: async (input) => {
         const store = loadStore();
+        if ((input.status ?? 'todo') === 'done' && (input.dependsOn?.length ?? 0) > 0) {
+          const unresolved = getUnresolvedDependencies(input.dependsOn, store.tasks);
+          if (unresolved.length > 0) {
+            throw new DependencyBlockedError(unresolved);
+          }
+        }
         const now = nowIso();
         const prjTasksCount = store.tasks.filter((t) => t.projectId === input.projectId).length;
         const task: Task = {
@@ -677,13 +685,17 @@ export function createBrowserLocalBridge(helpers: BrowserBridgeHelpers): VoxPilo
         if (idx < 0) return null;
         const existing = store.tasks[idx];
         const prj = store.projects.find((p) => p.id === existing.projectId);
+        const rules = prj?.automationRules ?? DEFAULT_AUTOMATION_RULES;
+        const candidateDeps =
+          input.dependsOn !== undefined ? input.dependsOn : existing.dependsOn ?? [];
+        const unresolved = getUnresolvedDependencies(candidateDeps, store.tasks, existing.id);
+        if (unresolved.length > 0 && input.status === 'done') {
+          throw new DependencyBlockedError(unresolved);
+        }
         const now = nowIso();
-        const { next } = applyTaskUpdateWithRules(
-          existing,
-          input,
-          prj?.automationRules ?? DEFAULT_AUTOMATION_RULES,
-          now
-        );
+        const { next } = applyTaskUpdateWithRules(existing, input, rules, now, {
+          blockAutoComplete: unresolved.length > 0 && input.status === undefined,
+        });
         store.tasks[idx] = next;
         saveStore(store, 'tasks:update');
         return next;

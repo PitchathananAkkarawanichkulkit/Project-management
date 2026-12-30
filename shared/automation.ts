@@ -1,9 +1,67 @@
 import type {
+  AppLanguage,
   AutomationRule,
   Task,
   TaskActivity,
+  TaskStatus,
   UpdateTaskInput,
 } from './types';
+
+export interface UnresolvedDependency {
+  id: string;
+  title: string;
+  status: TaskStatus;
+}
+
+export class DependencyBlockedError extends Error {
+  statusCode = 409;
+  code = 'DEPENDENCY_BLOCKED';
+  unresolvedDependencies: UnresolvedDependency[];
+
+  constructor(unresolved: UnresolvedDependency[], lang: AppLanguage = 'th') {
+    super(formatDependencyBlockedMessage(unresolved, lang));
+    this.name = 'DependencyBlockedError';
+    this.unresolvedDependencies = unresolved;
+  }
+}
+
+export function getUnresolvedDependencies(
+  dependsOn: string[] | undefined,
+  tasks: Array<Pick<Task, 'id' | 'title' | 'status'>>,
+  selfId?: string
+): UnresolvedDependency[] {
+  if (!dependsOn || dependsOn.length === 0) return [];
+  const taskMap = new Map(tasks.map((t) => [t.id, t]));
+  const seen = new Set<string>();
+  const unresolved: UnresolvedDependency[] = [];
+  for (const rawId of dependsOn) {
+    const depId = (rawId || '').trim();
+    if (!depId || depId === selfId || seen.has(depId)) continue;
+    seen.add(depId);
+    const dep = taskMap.get(depId);
+    if (dep && dep.status !== 'done') {
+      unresolved.push({ id: dep.id, title: dep.title, status: dep.status });
+    }
+  }
+  return unresolved;
+}
+
+export function formatDependencyBlockedMessage(
+  unresolved: Array<{ title: string }>,
+  lang: AppLanguage = 'th'
+): string {
+  const shown = unresolved
+    .slice(0, 3)
+    .map((d) => `"${d.title}"`)
+    .join(', ');
+  const remaining = unresolved.length - 3;
+  if (lang === 'en') {
+    const extra = remaining > 0 ? ` and ${remaining} more` : '';
+    return `Cannot mark as Done: finish ${shown}${extra} first`;
+  }
+  const extra = remaining > 0 ? ` และอีก ${remaining} งาน` : '';
+  return `ปิดงานไม่ได้: ต้องทำ ${shown}${extra} ให้เสร็จสิ้นก่อน`;
+}
 
 export const DEFAULT_AUTOMATION_RULES: AutomationRule[] = [
   {
@@ -48,7 +106,8 @@ export function applyTaskUpdateWithRules(
   existing: Task,
   patch: UpdateTaskInput,
   rules: AutomationRule[] = [],
-  nowIsoStr: string = new Date().toISOString()
+  nowIsoStr: string = new Date().toISOString(),
+  options?: { blockAutoComplete?: boolean }
 ): {
   next: Task;
   triggeredRuleNames: string[];
@@ -181,8 +240,9 @@ export function applyTaskUpdateWithRules(
   const todayIso = nowIsoStr.slice(0, 10);
 
   for (const rule of activeRules) {
-    // 1. All subtasks completed -> mark parent done
+    // 1. All subtasks completed -> mark parent done (skip if blocked by unfinished dependencies)
     if (
+      !options?.blockAutoComplete &&
       rule.trigger === 'all_subtasks_done' &&
       rule.action === 'mark_task_done' &&
       patch.subtasks !== undefined &&

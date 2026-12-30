@@ -702,10 +702,36 @@ var init_advisor = __esm({
 });
 
 // shared/automation.ts
+function getUnresolvedDependencies(dependsOn, tasks, selfId) {
+  if (!dependsOn || dependsOn.length === 0) return [];
+  const taskMap = new Map(tasks.map((t) => [t.id, t]));
+  const seen = /* @__PURE__ */ new Set();
+  const unresolved = [];
+  for (const rawId of dependsOn) {
+    const depId = (rawId || "").trim();
+    if (!depId || depId === selfId || seen.has(depId)) continue;
+    seen.add(depId);
+    const dep = taskMap.get(depId);
+    if (dep && dep.status !== "done") {
+      unresolved.push({ id: dep.id, title: dep.title, status: dep.status });
+    }
+  }
+  return unresolved;
+}
+function formatDependencyBlockedMessage(unresolved, lang = "th") {
+  const shown = unresolved.slice(0, 3).map((d) => `"${d.title}"`).join(", ");
+  const remaining = unresolved.length - 3;
+  if (lang === "en") {
+    const extra2 = remaining > 0 ? ` and ${remaining} more` : "";
+    return `Cannot mark as Done: finish ${shown}${extra2} first`;
+  }
+  const extra = remaining > 0 ? ` \u0E41\u0E25\u0E30\u0E2D\u0E35\u0E01 ${remaining} \u0E07\u0E32\u0E19` : "";
+  return `\u0E1B\u0E34\u0E14\u0E07\u0E32\u0E19\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49: \u0E15\u0E49\u0E2D\u0E07\u0E17\u0E33 ${shown}${extra} \u0E43\u0E2B\u0E49\u0E40\u0E2A\u0E23\u0E47\u0E08\u0E2A\u0E34\u0E49\u0E19\u0E01\u0E48\u0E2D\u0E19`;
+}
 function makeActId() {
   return `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
-function applyTaskUpdateWithRules(existing, patch, rules = [], nowIsoStr = (/* @__PURE__ */ new Date()).toISOString()) {
+function applyTaskUpdateWithRules(existing, patch, rules = [], nowIsoStr = (/* @__PURE__ */ new Date()).toISOString(), options2) {
   const actor = (patch.actor ?? "").trim() || "Team";
   const nextActivities = [...patch.activities ?? existing.activities ?? []];
   const log = (action, detail) => {
@@ -793,7 +819,7 @@ function applyTaskUpdateWithRules(existing, patch, rules = [], nowIsoStr = (/* @
   const activeRules = (rules ?? []).filter((r) => r && r.enabled);
   const todayIso = nowIsoStr.slice(0, 10);
   for (const rule of activeRules) {
-    if (rule.trigger === "all_subtasks_done" && rule.action === "mark_task_done" && patch.subtasks !== void 0 && next.subtasks.length > 0 && next.subtasks.every((s) => s.isCompleted) && next.status !== "done" && patch.status === void 0) {
+    if (!options2?.blockAutoComplete && rule.trigger === "all_subtasks_done" && rule.action === "mark_task_done" && patch.subtasks !== void 0 && next.subtasks.length > 0 && next.subtasks.every((s) => s.isCompleted) && next.status !== "done" && patch.status === void 0) {
       next = { ...next, status: "done" };
       triggeredRuleNames.push(rule.name);
       log("rule", `Auto: ${rule.name}`);
@@ -820,10 +846,20 @@ function applyTaskUpdateWithRules(existing, patch, rules = [], nowIsoStr = (/* @
   next.activities = nextActivities.slice(-40);
   return { next, triggeredRuleNames };
 }
-var DEFAULT_AUTOMATION_RULES;
+var DependencyBlockedError, DEFAULT_AUTOMATION_RULES;
 var init_automation = __esm({
   "shared/automation.ts"() {
     "use strict";
+    DependencyBlockedError = class extends Error {
+      statusCode = 409;
+      code = "DEPENDENCY_BLOCKED";
+      unresolvedDependencies;
+      constructor(unresolved, lang = "th") {
+        super(formatDependencyBlockedMessage(unresolved, lang));
+        this.name = "DependencyBlockedError";
+        this.unresolvedDependencies = unresolved;
+      }
+    };
     DEFAULT_AUTOMATION_RULES = [
       {
         id: "rule_subtasks_done_complete_parent",
@@ -1641,6 +1677,27 @@ var init_db = __esm({
         });
       }
       createTask(input) {
+        if ((input.status ?? "todo") === "done" && (input.dependsOn?.length ?? 0) > 0) {
+          const ids = Array.from(new Set(input.dependsOn.filter(Boolean)));
+          if (ids.length > 0) {
+            const placeholders = ids.map(() => "?").join(",");
+            const depRows = this.queryAll(
+              `SELECT id, title, status FROM tasks WHERE id IN (${placeholders})`,
+              ids
+            );
+            const unresolved = getUnresolvedDependencies(
+              ids,
+              depRows.map((d) => ({
+                id: String(d.id),
+                title: String(d.title),
+                status: String(d.status)
+              }))
+            );
+            if (unresolved.length > 0) {
+              throw new DependencyBlockedError(unresolved);
+            }
+          }
+        }
         const id = makeId2("tsk");
         const now = nowIso2();
         const existingCount = this.queryAll(
@@ -1700,13 +1757,39 @@ var init_db = __esm({
         if (rows.length === 0) return null;
         const existing = this.mapTaskRow(rows[0]);
         const project = this.getProject(existing.projectId);
-        const now = nowIso2();
-        const { next } = applyTaskUpdateWithRules(
-          existing,
-          input,
-          project?.automationRules ?? [],
-          now
+        const rules = project?.automationRules ?? [];
+        const candidateDeps = (input.dependsOn !== void 0 ? input.dependsOn : existing.dependsOn ?? []).filter((d) => d && d !== existing.id);
+        const hasAutoCompleteRule = existing.status !== "done" && input.subtasks !== void 0 && input.status === void 0 && rules.some(
+          (r) => r.enabled && r.trigger === "all_subtasks_done" && r.action === "mark_task_done"
         );
+        let blockAutoComplete = false;
+        if (candidateDeps.length > 0 && (input.status === "done" || hasAutoCompleteRule)) {
+          const uniqueIds = Array.from(new Set(candidateDeps));
+          const placeholders = uniqueIds.map(() => "?").join(",");
+          const depRows = this.queryAll(
+            `SELECT id, title, status FROM tasks WHERE id IN (${placeholders})`,
+            uniqueIds
+          );
+          const unresolved = getUnresolvedDependencies(
+            uniqueIds,
+            depRows.map((d) => ({
+              id: String(d.id),
+              title: String(d.title),
+              status: String(d.status)
+            })),
+            existing.id
+          );
+          if (unresolved.length > 0) {
+            if (input.status === "done") {
+              throw new DependencyBlockedError(unresolved);
+            }
+            blockAutoComplete = true;
+          }
+        }
+        const now = nowIso2();
+        const { next } = applyTaskUpdateWithRules(existing, input, rules, now, {
+          blockAutoComplete
+        });
         this.run(
           `UPDATE tasks SET
         title = ?, description = ?, phase = ?, status = ?, priority = ?,
@@ -4838,6 +4921,23 @@ var PostgresProjectDatabase = class {
     });
   }
   async createTask(input) {
+    if ((input.status ?? "todo") === "done" && (input.dependsOn?.length ?? 0) > 0) {
+      const depRows = await this.queryAll(
+        "SELECT id, title, status FROM tasks WHERE id = ANY($1::text[])",
+        [input.dependsOn]
+      );
+      const unresolved = getUnresolvedDependencies(
+        input.dependsOn,
+        depRows.map((d) => ({
+          id: String(d.id),
+          title: String(d.title),
+          status: String(d.status)
+        }))
+      );
+      if (unresolved.length > 0) {
+        throw new DependencyBlockedError(unresolved);
+      }
+    }
     const id = makeId("tsk");
     const now = nowIso();
     const owner = (input.owner ?? input.assignee ?? "").trim();
@@ -4907,7 +5007,35 @@ var PostgresProjectDatabase = class {
     const existing = this.mapTaskRow(rows[0]);
     const rawRules = String(rows[0]._proj_rules ?? "");
     const rules = rawRules.trim() ? safeJson(rawRules, DEFAULT_AUTOMATION_RULES.map((r) => ({ ...r }))) : DEFAULT_AUTOMATION_RULES;
-    const { next: merged } = applyTaskUpdateWithRules(existing, input, rules);
+    const candidateDeps = (input.dependsOn !== void 0 ? input.dependsOn : existing.dependsOn ?? []).filter((d) => d && d !== existing.id);
+    const hasAutoCompleteRule = existing.status !== "done" && input.subtasks !== void 0 && input.status === void 0 && rules.some(
+      (r) => r.enabled && r.trigger === "all_subtasks_done" && r.action === "mark_task_done"
+    );
+    let blockAutoComplete = false;
+    if (candidateDeps.length > 0 && (input.status === "done" || hasAutoCompleteRule)) {
+      const depRows = await this.queryAll(
+        "SELECT id, title, status FROM tasks WHERE id = ANY($1::text[])",
+        [candidateDeps]
+      );
+      const unresolved = getUnresolvedDependencies(
+        candidateDeps,
+        depRows.map((d) => ({
+          id: String(d.id),
+          title: String(d.title),
+          status: String(d.status)
+        })),
+        existing.id
+      );
+      if (unresolved.length > 0) {
+        if (input.status === "done") {
+          throw new DependencyBlockedError(unresolved);
+        }
+        blockAutoComplete = true;
+      }
+    }
+    const { next: merged } = applyTaskUpdateWithRules(existing, input, rules, void 0, {
+      blockAutoComplete
+    });
     const now = nowIso();
     const [updatedRows] = await Promise.all([
       this.queryAll(
@@ -7604,7 +7732,12 @@ ${tasksMd || "-"}
       const statusCode = typeof err?.statusCode === "number" ? err.statusCode : 500;
       const message = err instanceof Error ? err.message : String(err);
       if (!res.headersSent) {
-        sendJson(res, statusCode, { error: message });
+        const extraCode = err?.code;
+        const extraDeps = err?.unresolvedDependencies;
+        const body = { error: message };
+        if (typeof extraCode === "string") body.code = extraCode;
+        if (Array.isArray(extraDeps)) body.unresolvedDependencies = extraDeps;
+        sendJson(res, statusCode, body);
       }
     }
   };

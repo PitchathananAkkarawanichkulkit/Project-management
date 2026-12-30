@@ -1187,7 +1187,12 @@ ${tasksMd || '-'}
           : 500;
       const message = err instanceof Error ? err.message : String(err);
       if (!res.headersSent) {
-        sendJson(res, statusCode, { error: message });
+        const extraCode = (err as { code?: unknown })?.code;
+        const extraDeps = (err as { unresolvedDependencies?: unknown })?.unresolvedDependencies;
+        const body: Record<string, unknown> = { error: message };
+        if (typeof extraCode === 'string') body.code = extraCode;
+        if (Array.isArray(extraDeps)) body.unresolvedDependencies = extraDeps;
+        sendJson(res, statusCode, body);
       }
     }
   };
