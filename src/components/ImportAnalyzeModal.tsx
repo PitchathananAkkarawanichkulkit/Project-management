@@ -493,8 +493,12 @@ export const ImportAnalyzeModal: React.FC<ImportAnalyzeModalProps> = ({
               ← กลับไปเลือกไฟล์เพิ่ม
             </button>
           ) : (
-            <span className="text-[11px] text-slate-400">
-              เอกสารที่นำเข้าจะเก็บลง SQLite ในเครื่องเท่านั้น
+            <span className="text-[11px] text-slate-500">
+              {tr(
+                lang,
+                'เอกสารที่นำเข้าจะบันทึกเข้าฐานข้อมูลของโปรเจ็คโดยอัตโนมัติ',
+                'Imported documents are saved directly to your project database'
+              )}
             </span>
           )}
 

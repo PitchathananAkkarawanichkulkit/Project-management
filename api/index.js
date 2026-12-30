@@ -5394,6 +5394,13 @@ var PostgresProjectDatabase = class {
     }
   }
   async ensureSchema() {
+    try {
+      const check = await this.queryAll(
+        "SELECT to_regclass('public.users') AS tbl"
+      );
+      if (check[0]?.tbl) return;
+    } catch {
+    }
     await this.exec(`
       CREATE TABLE IF NOT EXISTS projects (
         id TEXT PRIMARY KEY,

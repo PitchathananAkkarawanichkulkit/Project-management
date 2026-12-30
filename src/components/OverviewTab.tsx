@@ -309,7 +309,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   <div className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
                     <Layers className="h-3 w-3 opacity-80" />
                     <select
-                      value={project.phase}
+                      value={
+                        phases.some((p) => p.id === project.phase)
+                          ? project.phase
+                          : phases[0]?.id ?? ''
+                      }
                       onChange={(e) => void onChangePhase(e.target.value as ProjectPhase)}
                       className="appearance-none bg-transparent pr-1 font-medium text-white focus:outline-none cursor-pointer [&>option]:text-slate-900"
                     >

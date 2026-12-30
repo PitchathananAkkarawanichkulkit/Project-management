@@ -998,7 +998,7 @@ export function App() {
                   } ${
                     active
                       ? 'sidebar-active-item font-semibold'
-                      : 'rounded-lg text-slate-300 hover:bg-white/8 hover:text-white'
+                      : 'rounded-lg text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -1032,7 +1032,7 @@ export function App() {
                   type="button"
                   onClick={() => setShowManagePhasesModal(true)}
                   title={tr(lang, 'จัดการเฟสโปรเจ็ค', 'Manage Phases')}
-                  className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/8 hover:text-white transition ${
+                  className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition ${
                     sidebarExpanded ? 'gap-2.5 py-2 pl-3 pr-2.5 text-xs' : 'justify-center py-2.5 px-2'
                   }`}
                 >
@@ -1045,7 +1045,7 @@ export function App() {
                   type="button"
                   onClick={() => openImportAnalyze()}
                   title={tr(lang, 'นำเข้าเอกสาร Excel/PDF/Word', 'Import Files')}
-                  className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/8 hover:text-white transition ${
+                  className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition ${
                     sidebarExpanded ? 'gap-2.5 py-2 pl-3 pr-2.5 text-xs' : 'justify-center py-2.5 px-2'
                   }`}
                 >
@@ -1065,7 +1065,7 @@ export function App() {
             type="button"
             onClick={() => setShowSettingsModal(true)}
             title={tr(lang, 'ตั้งค่า & ฐานข้อมูล', 'Settings & DB')}
-            className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/8 hover:text-white transition ${
+            className={`flex w-full items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition ${
               sidebarExpanded ? 'gap-2.5 py-2 pl-3 pr-2.5 text-xs' : 'justify-center py-2.5 px-2'
             }`}
           >
@@ -1104,7 +1104,7 @@ export function App() {
               onClick={() => setShowMobileDrawer(true)}
               aria-label="Open menu"
               style={{ backgroundColor: 'var(--theme-sidebar)' }}
-              className="flex md:hidden h-8.5 w-8.5 shrink-0 items-center justify-center rounded-lg text-white"
+              className="flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -1328,7 +1328,7 @@ export function App() {
                   setShowProfileMenu(false);
                 }}
                 title={tr(lang, 'ปรับสีธีม (Theme Customizer)', 'Customize Theme Colors')}
-                className="panze-icon-btn h-8.5 w-8.5"
+                className="panze-icon-btn h-9 w-9"
               >
                 <Palette className="h-4 w-4" />
               </button>
@@ -1472,7 +1472,7 @@ export function App() {
                   setShowThemePopover(false);
                 }}
                 title={tr(lang, 'การแจ้งเตือนเดดไลน์และงานติดขัด', 'Alerts & Deadlines')}
-                className="panze-icon-btn relative h-8.5 w-8.5"
+                className="panze-icon-btn relative h-9 w-9"
               >
                 <Bell className="h-4 w-4" />
                 {alerts.length > 0 && (
@@ -1546,7 +1546,7 @@ export function App() {
                     setShowThemePopover(false);
                   }}
                   style={{ backgroundColor: 'var(--theme-sidebar)' }}
-                  className="flex h-8.5 w-8.5 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-2xs hover:brightness-115 transition"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-2xs hover:brightness-110 transition"
                   title={bundle.project.name}
                 >
                   {bundle.project.code.slice(0, 3)}
@@ -2166,6 +2166,7 @@ export function App() {
           lang={lang}
           settings={settings}
           dbPath={dbPath}
+          dbEngine={authStatus.dbEngine}
           onClose={() => setShowSettingsModal(false)}
           onSave={handleSaveSettings}
           onDatabaseRestored={async () => {

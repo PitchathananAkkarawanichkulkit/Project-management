@@ -845,7 +845,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               </span>
             )}
             {isOverdue && (
-              <span className="rounded-md bg-[#EC2873] px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {tr(
                   lang,
                   `เลยกำหนด ${Math.abs(dueDays!)} วัน`,
@@ -1215,7 +1215,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
       {/* Toolbar + Multi-Filter Bar */}
       <div className="soft-card space-y-3 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1 rounded-full bg-[#F4F6FD] p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100/80 p-1">
             {(
               [
                 { id: 'table', label: tr(lang, 'รายการ (List)', 'List'), icon: Table2 },
@@ -1238,9 +1238,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => handleChangeViewMode(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                     active
-                      ? 'theme-btn-primary shadow-sm'
+                      ? 'theme-btn-primary shadow-2xs'
                       : 'text-slate-600 hover:bg-white hover:text-slate-900'
                   }`}
                 >
@@ -1257,9 +1257,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 type="button"
                 onClick={onExportIcs}
                 title={tr(lang, 'ส่งออกปฏิทิน .ics (Google Calendar / Outlook)', 'Export Calendar .ics')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-600 hover:text-white transition"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition"
               >
-                <CalendarPlus className="h-3.5 w-3.5" />
+                <CalendarPlus className="h-3.5 w-3.5 text-slate-500" />
                 .ics
               </button>
             )}
@@ -1268,9 +1268,9 @@ export const TasksTab: React.FC<TasksTabProps> = ({
                 type="button"
                 onClick={onOpenIntegrations}
                 title={tr(lang, 'แจ้งเตือนเข้ากลุ่มแชททีม (Teams / Slack / LINE)', 'Team Chat Webhook & Integrations')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[var(--theme-sidebar)] hover:bg-[var(--theme-panel)] transition"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition"
               >
-                <BellRing className="h-3.5 w-3.5" />
+                <BellRing className="h-3.5 w-3.5 text-slate-500" />
                 {tr(lang, 'แจ้งแชททีม', 'Notify Chat')}
               </button>
             )}
@@ -1278,7 +1278,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
               <button
                 type="button"
                 onClick={() => void onExportExcel()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-600 hover:text-white transition"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white transition"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 {tr(lang, 'Export Excel', 'Export Excel')}
@@ -1286,14 +1286,14 @@ export const TasksTab: React.FC<TasksTabProps> = ({
             )}
             <button
               onClick={onOpenImportAnalyze}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5ECFA] bg-white px-3.5 py-2 text-xs font-medium text-slate-900 hover:border-[#111C22] transition"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:border-slate-300 hover:bg-slate-50 transition"
             >
-              <FileUp className="h-3.5 w-3.5" />
+              <FileUp className="h-3.5 w-3.5 text-slate-500" />
               {tr(lang, 'นำเข้าเอกสาร', 'Import')}
             </button>
             <button
               onClick={() => setShowAddForm((v) => !v)}
-              className="theme-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold shadow-sm"
+              className="theme-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-2xs"
             >
               <Plus className="h-4 w-4" />
               {tr(lang, 'เพิ่มงานใหม่', 'New Task')}

@@ -148,6 +148,16 @@ export class PostgresProjectDatabase {
   }
 
   private async ensureSchema(): Promise<void> {
+    // Fast-path: skip DDL locks on warm/existing Supabase databases
+    try {
+      const check = await this.queryAll<{ tbl: string | null }>(
+        "SELECT to_regclass('public.users') AS tbl"
+      );
+      if (check[0]?.tbl) return;
+    } catch {
+      // proceed to create tables if inspection fails
+    }
+
     await this.exec(`
       CREATE TABLE IF NOT EXISTS projects (
         id TEXT PRIMARY KEY,

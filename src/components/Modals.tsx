@@ -519,6 +519,7 @@ interface SettingsModalProps {
   lang: AppLanguage;
   settings: AppSettings;
   dbPath: string;
+  dbEngine?: 'mssql' | 'postgres' | 'sqlite' | 'browser';
   onClose: () => void;
   onSave: (partial: Partial<AppSettings>) => Promise<void>;
   onDatabaseRestored: () => Promise<void>;
@@ -528,6 +529,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   lang,
   settings,
   dbPath,
+  dbEngine = 'sqlite',
   onClose,
   onSave,
   onDatabaseRestored,
@@ -587,10 +589,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     );
   };
 
+  const dbEngineLabel =
+    dbEngine === 'postgres'
+      ? 'Supabase PostgreSQL (Cloud 24/7)'
+      : dbEngine === 'mssql'
+      ? 'Microsoft SQL Server'
+      : dbEngine === 'browser'
+      ? tr(lang, 'พื้นที่จัดเก็บบนเบราว์เซอร์ (Standalone)', 'Browser Standalone Storage')
+      : tr(lang, 'ฐานข้อมูล SQLite ในเครื่อง', 'Local SQLite Database');
+
+  const isJsonBackupEngine = dbEngine === 'postgres' || dbEngine === 'mssql';
+
   const handleBackup = async () => {
     const res = await window.voxpilot.db.backup();
     if (res.saved) {
-      setMessage(`สำรองฐานข้อมูล SQLite ไปที่: ${res.filePath}`);
+      setMessage(
+        tr(
+          lang,
+          `สำรองข้อมูลเรียบร้อยแล้ว: ${res.filePath}`,
+          `Database backup saved to: ${res.filePath}`
+        )
+      );
     }
   };
 
@@ -598,34 +617,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const res = await window.voxpilot.db.restore();
     if (res.restored) {
       await onDatabaseRestored();
-      setMessage('กู้คืนฐานข้อมูล SQLite เรียบร้อยแล้ว');
+      setMessage(tr(lang, 'กู้คืนฐานข้อมูลเรียบร้อยแล้ว', 'Database restored successfully'));
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl border border-slate-100">
-        <div className="mb-4 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl border border-slate-200">
+        <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#3B5BDB]">
-              <KeyRound className="h-5 w-5" />
+            <div
+              style={{ backgroundColor: 'var(--theme-sidebar)' }}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
+            >
+              <KeyRound className="h-4.5 w-4.5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                {tr(lang, 'ตั้งค่าภาษา, AI API & ฐานข้อมูล SQLite', 'Language, AI API & SQLite Settings')}
+                {tr(lang, 'ตั้งค่าภาษา, AI API & ฐานข้อมูล', 'Language, AI API & Database Settings')}
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 {tr(
                   lang,
-                  'API Key และข้อมูลทั้งหมดถูกเก็บไว้ในเครื่องของคุณเท่านั้น (Local SQLite)',
-                  'All settings, API keys, and project data are stored locally in SQLite'
+                  `ฐานข้อมูลที่เชื่อมต่ออยู่: ${dbEngineLabel}`,
+                  `Active database engine: ${dbEngineLabel}`
                 )}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
@@ -634,46 +656,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <form onSubmit={(e) => void handleSave(e)} className="space-y-4 text-xs">
           {/* Display Language Selector */}
           <div>
-            <label className="mb-1.5 flex items-center gap-1.5 font-bold text-slate-700">
-              <Globe className="h-3.5 w-3.5 text-slate-900" />
+            <label className="mb-1.5 flex items-center gap-1.5 font-semibold text-slate-700">
+              <Globe className="h-3.5 w-3.5 text-slate-700" />
               {tr(lang, 'ภาษาการแสดงผล (Display Language)', 'Display Language')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setForm({ ...form, language: 'th' })}
-                className={`rounded-2xl border p-2.5 text-left transition ${
+                className={`rounded-lg border p-2.5 text-left transition ${
                   form.language === 'th'
-                    ? 'border-[#4F81FF] bg-[#EEF3FF]'
-                    : 'border-slate-200 bg-[#F8FAFF] hover:border-blue-200'
+                    ? 'border-slate-900 bg-slate-50'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
                 }`}
               >
-                <div className="font-bold text-slate-800">ภาษาไทย (TH)</div>
-                <div className="text-[10px] text-slate-500">เมนูและป้ายกำกับภาษาไทย</div>
+                <div className="font-semibold text-slate-900">ภาษาไทย (TH)</div>
+                <div className="text-[10.5px] text-slate-500">เมนูและป้ายกำกับภาษาไทย</div>
               </button>
               <button
                 type="button"
                 onClick={() => setForm({ ...form, language: 'en' })}
-                className={`rounded-2xl border p-2.5 text-left transition ${
+                className={`rounded-lg border p-2.5 text-left transition ${
                   form.language === 'en'
-                    ? 'border-[#4F81FF] bg-[#EEF3FF]'
-                    : 'border-slate-200 bg-[#F8FAFF] hover:border-blue-200'
+                    ? 'border-slate-900 bg-slate-50'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
                 }`}
               >
-                <div className="font-bold text-slate-800">English (EN)</div>
-                <div className="text-[10px] text-slate-500">English interface labels</div>
+                <div className="font-semibold text-slate-900">English (EN)</div>
+                <div className="text-[10.5px] text-slate-500">English interface labels</div>
               </button>
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block font-bold text-slate-700">
+            <label className="mb-1.5 block font-semibold text-slate-700">
               {tr(lang, 'ผู้ให้บริการ AI (AI Provider)', 'AI Provider')}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'demo', label: 'Offline Advisor', desc: 'ใช้ได้ทันทีไม่ต้องใส่ Key' },
+                  { id: 'demo', label: 'Offline Advisor', desc: tr(lang, 'ใช้ได้ทันทีไม่ต้องใส่ Key', 'Ready without API key') },
                   { id: 'gemini', label: 'Google Gemini', desc: 'Gemini API Key' },
                   { id: 'openai', label: 'OpenAI / Compat', desc: 'OpenAI / Ollama / Router' },
                 ] as Array<{ id: AiProvider; label: string; desc: string }>
@@ -682,13 +704,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   key={opt.id}
                   onClick={() => setForm({ ...form, aiProvider: opt.id })}
-                  className={`rounded-2xl border p-3 text-left transition ${
+                  className={`rounded-lg border p-2.5 text-left transition ${
                     form.aiProvider === opt.id
-                      ? 'border-[#4361EE] bg-[#EEF2FF]'
-                      : 'border-slate-200 bg-[#F8FAFF] hover:border-blue-200'
+                      ? 'border-slate-900 bg-slate-50'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <div className="font-bold text-slate-800">{opt.label}</div>
+                  <div className="font-semibold text-slate-900">{opt.label}</div>
                   <div className="mt-0.5 text-[10px] text-slate-500">{opt.desc}</div>
                 </button>
               ))}
@@ -800,40 +822,63 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex justify-end">
             <button
               type="submit"
-              className="theme-btn-primary rounded-full px-5 py-2 font-semibold shadow-xs"
+              className="theme-btn-primary rounded-lg px-5 py-2 font-semibold shadow-2xs"
             >
-              {tr(lang, 'บันทึกการตั้งค่า AI', 'Save AI Settings')}
+              {tr(lang, 'บันทึกการตั้งค่า', 'Save Settings')}
             </button>
           </div>
         </form>
 
-        {/* Local SQLite Section */}
+        {/* Active Database Section */}
         <div className="mt-5 border-t border-slate-100 pt-4 text-xs">
-          <div className="mb-2 flex items-center gap-2 font-bold text-slate-700">
-            <Database className="h-4 w-4 text-emerald-500" />
-            ฐานข้อมูล SQLite ในเครื่อง
+          <div className="mb-2 flex items-center gap-2 font-semibold text-slate-800">
+            <Database className="h-4 w-4 text-emerald-600" />
+            {dbEngineLabel}
           </div>
-          <div className="mb-3 break-all rounded-xl border border-slate-200 bg-[#F8FAFF] p-2.5 font-mono text-[11px] text-slate-500">
+          <div className="mb-3 break-all rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] text-slate-600">
             {dbPath}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void handleBackup()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 font-semibold text-slate-700 hover:bg-blue-50 hover:text-[#3B5BDB]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition"
             >
-              <Download className="h-3.5 w-3.5 text-[#4361EE]" />
-              สำรองไฟล์ .sqlite
+              <Download className="h-3.5 w-3.5 text-slate-600" />
+              {isJsonBackupEngine
+                ? tr(lang, 'สำรองข้อมูลทั้งหมด (.json)', 'Export Full Backup (.json)')
+                : dbEngine === 'browser'
+                ? tr(lang, 'สำรองข้อมูล (.json)', 'Export Backup (.json)')
+                : tr(lang, 'สำรองไฟล์ .sqlite', 'Backup .sqlite')}
             </button>
-            <button
-              type="button"
-              onClick={() => void handleRestore()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFF] px-3 py-2 font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-700"
-            >
-              <Upload className="h-3.5 w-3.5 text-amber-500" />
-              กู้คืนจากไฟล์ .sqlite
-            </button>
+            {!isJsonBackupEngine && (
+              <button
+                type="button"
+                onClick={() => void handleRestore()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200 transition"
+              >
+                <Upload className="h-3.5 w-3.5 text-amber-600" />
+                {dbEngine === 'browser'
+                  ? tr(lang, 'กู้คืนจากไฟล์ .json', 'Restore from .json')
+                  : tr(lang, 'กู้คืนจากไฟล์ .sqlite', 'Restore from .sqlite')}
+              </button>
+            )}
           </div>
+          {isJsonBackupEngine && (
+            <p className="mt-2 text-[11px] text-slate-500">
+              {dbEngine === 'postgres'
+                ? tr(
+                    lang,
+                    'ฐานข้อมูลรันอยู่บน Supabase Cloud ตลอด 24 ชม. พร้อมระบบสำรองข้อมูลอัตโนมัติ (สามารถดาวน์โหลด JSON Backup ด้านบนเก็บไว้เพิ่มเติมได้)',
+                    'Database runs 24/7 on Supabase Cloud. Download a JSON snapshot above anytime.'
+                  )
+                : tr(
+                    lang,
+                    'สำหรับการกู้คืนฐานข้อมูล Microsoft SQL Server (.bak) แนะนำทำผ่าน SQL Server Management Studio (SSMS)',
+                    'To restore Microsoft SQL Server (.bak) backups, use SQL Server Management Studio (SSMS).'
+                  )}
+            </p>
+          )}
         </div>
 
         {message && (

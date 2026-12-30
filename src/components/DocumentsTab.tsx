@@ -122,7 +122,7 @@ export const DocumentsTab: React.FC<DocumentsTabProps> = ({
       content: draftContent,
     });
     setIsDirty(false);
-    showToast('บันทึกเอกสารลง SQLite เรียบร้อยแล้ว');
+    showToast(tr(lang, 'บันทึกเอกสารเรียบร้อยแล้ว', 'Document saved'));
   };
 
   const handleCreateFromTemplate = async (category: DocCategory) => {

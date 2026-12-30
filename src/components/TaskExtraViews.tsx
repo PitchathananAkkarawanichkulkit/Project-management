@@ -68,7 +68,7 @@ const STATUS_PILL: Record<TaskStatus, string> = {
   todo: 'bg-slate-100 text-slate-700 border-slate-200',
   pending: 'bg-amber-50 text-amber-700 border-amber-200',
   in_progress: 'bg-[#EEF2FF] text-[#4258E8] border-blue-200',
-  hold: 'bg-rose-50 text-[#EC2873] border-rose-200',
+  hold: 'bg-rose-50 text-rose-700 border-rose-200',
   done: 'bg-emerald-50 text-emerald-700 border-emerald-200',
 };
 
@@ -76,7 +76,7 @@ const STATUS_BAR_DOT: Record<TaskStatus, string> = {
   todo: 'bg-slate-400',
   pending: 'bg-amber-400',
   in_progress: 'bg-[#4258E8]',
-  hold: 'bg-[#EC2873]',
+  hold: 'bg-rose-600',
   done: 'bg-emerald-500',
 };
 
