@@ -8,8 +8,10 @@ import {
   Link2,
   MessageSquareShare,
   Radio,
+  Search,
   ShieldCheck,
   Trash2,
+  UserCheck,
   UserPlus,
   Users,
   Wifi,
@@ -19,8 +21,10 @@ import { daysUntilDate } from '@shared/advisor';
 import { tr } from '@shared/i18n';
 import type {
   AppLanguage,
+  CrossProjectTask,
   ProjectDetailBundle,
   ShareInfo,
+  Task,
   TeamMember,
 } from '@shared/types';
 
@@ -37,6 +41,7 @@ const AVATAR_COLORS = [
 interface ShareTeamModalProps {
   lang: AppLanguage;
   bundle: ProjectDetailBundle;
+  allTasks?: CrossProjectTask[];
   activeTab: string;
   onlineCount: number;
   isReadOnly: boolean;
@@ -44,9 +49,22 @@ interface ShareTeamModalProps {
   onUpdateTeamMembers: (members: TeamMember[]) => Promise<void>;
 }
 
+const matchesAssignee = (
+  task: Pick<Task, 'owner' | 'assignee' | 'subtasks'>,
+  nameKey: string
+) => {
+  if (!nameKey) return false;
+  if ((task.owner || '').trim().toLowerCase() === nameKey) return true;
+  if ((task.assignee || '').trim().toLowerCase() === nameKey) return true;
+  return (task.subtasks ?? []).some(
+    (st) => (st.owner || '').trim().toLowerCase() === nameKey
+  );
+};
+
 export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
   lang,
   bundle,
+  allTasks,
   activeTab,
   onlineCount,
   isReadOnly,
@@ -58,6 +76,8 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const [accessMode, setAccessMode] = useState<'edit' | 'readonly'>('edit');
   const [deepLinkCurrent, setDeepLinkCurrent] = useState(true);
+  const [assigneeScope, setAssigneeScope] = useState<'all' | 'project'>('project');
+  const [assigneeQuery, setAssigneeQuery] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Team member form
@@ -97,6 +117,131 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
   const primaryLanBase = shareInfo?.networkUrls[0] || shareInfo?.localUrl || window.location.origin;
   const primaryShareUrl = buildUrl(primaryLanBase);
   const localShareUrl = buildUrl(shareInfo?.localUrl || window.location.origin);
+
+  const buildAssigneeUrl = (baseUrl: string, assigneeName: string) => {
+    const cleanBase = baseUrl.replace(/\/+$/, '');
+    const params = new URLSearchParams();
+    params.set('tab', 'mytasks');
+    if (assigneeScope === 'project') {
+      params.set('project', project.id);
+    }
+    params.set('assignee', assigneeName.trim());
+    if (accessMode === 'readonly') {
+      params.set('mode', 'readonly');
+    }
+    return `${cleanBase}/?${params.toString()}`;
+  };
+
+  // Unified directory of Assignees (team members + task owners/assignees/subtask owners)
+  const assigneeDirectory = useMemo(() => {
+    const sourceTasks: Array<Pick<Task, 'owner' | 'assignee' | 'subtasks' | 'status' | 'dueDate'>> =
+      assigneeScope === 'all' && allTasks && allTasks.length > 0 ? allTasks : tasks;
+
+    const map = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        role: string;
+        contact: string;
+        color: string;
+        isMember: boolean;
+        openCount: number;
+        overdueCount: number;
+        totalCount: number;
+      }
+    >();
+
+    for (const m of project.teamMembers ?? []) {
+      const clean = m.name.trim();
+      const k = clean.toLowerCase();
+      if (!k) continue;
+      map.set(k, {
+        key: k,
+        name: clean,
+        role: m.role ?? '',
+        contact: m.contact ?? '',
+        color: m.color || 'var(--theme-accent)',
+        isMember: true,
+        openCount: 0,
+        overdueCount: 0,
+        totalCount: 0,
+      });
+    }
+
+    // Collect assignees appearing on tasks (current project, or all projects when scope === 'all')
+    let colorIdx = (project.teamMembers ?? []).length;
+    for (const t of sourceTasks) {
+      for (const candidate of [t.owner, t.assignee, ...(t.subtasks ?? []).map((s) => s.owner)]) {
+        const clean = (candidate || '').trim();
+        const k = clean.toLowerCase();
+        if (!k || map.has(k)) continue;
+        map.set(k, {
+          key: k,
+          name: clean,
+          role: '',
+          contact: '',
+          color: AVATAR_COLORS[colorIdx % AVATAR_COLORS.length],
+          isMember: false,
+          openCount: 0,
+          overdueCount: 0,
+          totalCount: 0,
+        });
+        colorIdx += 1;
+      }
+    }
+
+    // Count tasks matching each assignee under the active scope (including subtasks)
+    for (const entry of map.values()) {
+      let open = 0;
+      let overdue = 0;
+      let total = 0;
+      for (const t of sourceTasks) {
+        if (!matchesAssignee(t, entry.key)) continue;
+        total += 1;
+        if (t.status !== 'done') {
+          open += 1;
+          const d = daysUntilDate(t.dueDate);
+          if (d !== null && d < 0) overdue += 1;
+        }
+      }
+      entry.openCount = open;
+      entry.overdueCount = overdue;
+      entry.totalCount = total;
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (b.openCount !== a.openCount) return b.openCount - a.openCount;
+      if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+      return a.name.localeCompare(b.name);
+    });
+  }, [project.teamMembers, tasks, allTasks, assigneeScope]);
+
+  const filteredAssignees = useMemo(() => {
+    const q = assigneeQuery.trim().toLowerCase();
+    if (!q) return assigneeDirectory;
+    return assigneeDirectory.filter(
+      (a) => a.name.toLowerCase().includes(q) || a.role.toLowerCase().includes(q)
+    );
+  }, [assigneeDirectory, assigneeQuery]);
+
+  const buildAssigneeShareMessage = (entry: (typeof assigneeDirectory)[number], url: string) => {
+    const scopeLabel =
+      assigneeScope === 'project'
+        ? `${project.name} (${project.code})`
+        : tr(lang, 'ทุกโปรเจ็ค', 'All Projects');
+    const lines = [
+      `📋 ${tr(lang, 'รายการงานที่รับผิดชอบของคุณ', 'Assigned Tasks for')} ${entry.name}`,
+      `• ${tr(lang, 'ขอบเขต', 'Scope')}: ${scopeLabel}`,
+      `• ${tr(lang, 'งานที่ยังไม่เสร็จ', 'Open Tasks')}: ${entry.openCount} ${tr(lang, 'งาน', 'tasks')}${
+        entry.overdueCount > 0
+          ? ` (${tr(lang, 'เลยกำหนด', 'Overdue')} ${entry.overdueCount})`
+          : ''
+      } / ${tr(lang, 'ทั้งหมด', 'Total')} ${entry.totalCount} ${tr(lang, 'งาน', 'tasks')}`,
+      `🔗 ${tr(lang, 'เปิดดูหน้า My Tasks ของคุณ', 'Open your My Tasks view')}: ${url}`,
+    ];
+    return lines.join('\n');
+  };
 
   const copyText = async (text: string, key: string) => {
     try {
@@ -454,6 +599,195 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                 </div>
               )}
 
+              {/* Per-Assignee My Tasks Share Links */}
+              <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div
+                      style={{ backgroundColor: 'var(--theme-panel)', color: 'var(--theme-accent)' }}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg"
+                    >
+                      <UserCheck className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <div className="font-semibold text-slate-900">
+                        {tr(
+                          lang,
+                          'ลิงก์รายบุคคล (หน้า My Tasks ตาม Assignee)',
+                          'Personal Assignee Links (My Tasks)'
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        {tr(
+                          lang,
+                          'กดคัดลอกส่งให้แต่ละคน เพื่อให้เปิดเข้ามาเห็นเฉพาะงานที่ตัวเองรับผิดชอบทันที',
+                          'Share a direct link so each assignee lands straight on their own assigned tasks.'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Scope Toggle: This Project vs All Projects */}
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setAssigneeScope('project')}
+                      className={`rounded-md px-2.5 py-1 transition ${
+                        assigneeScope === 'project'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {tr(lang, 'เฉพาะโปรเจ็คนี้', 'This Project')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAssigneeScope('all')}
+                      className={`rounded-md px-2.5 py-1 transition ${
+                        assigneeScope === 'all'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {tr(lang, 'ทุกโปรเจ็ค', 'All Projects')}
+                    </button>
+                  </div>
+                </div>
+
+                {assigneeDirectory.length > 5 && (
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      value={assigneeQuery}
+                      onChange={(e) => setAssigneeQuery(e.target.value)}
+                      placeholder={tr(lang, 'ค้นหาชื่อ Assignee...', 'Filter assignees...')}
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-[11.5px] text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {assigneeDirectory.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-center text-[11.5px] text-slate-500">
+                    {tr(
+                      lang,
+                      'ยังไม่มีชื่อผู้รับผิดชอบในงานหรือสมาชิกทีม กรุณากำหนด Owner/Assignee ในงาน หรือเพิ่มสมาชิกในแท็บ "สมาชิกทีม"',
+                      'No assignees found yet. Assign an Owner/Assignee to a task or add members in the Team Members tab.'
+                    )}
+                  </div>
+                ) : filteredAssignees.length === 0 ? (
+                  <div className="rounded-lg bg-slate-50 px-4 py-3 text-center text-[11.5px] text-slate-500">
+                    {tr(lang, 'ไม่พบชื่อที่ค้นหา', 'No matching assignee')}
+                  </div>
+                ) : (
+                  <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
+                    {filteredAssignees.map((entry) => {
+                      const url = buildAssigneeUrl(primaryLanBase, entry.name);
+                      const linkKey = `assignee_link_${entry.key}`;
+                      const msgKey = `assignee_msg_${entry.key}`;
+                      return (
+                        <div
+                          key={entry.key}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 hover:bg-slate-50 transition"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white shadow-2xs"
+                              style={{ backgroundColor: entry.color }}
+                            >
+                              {entry.name.slice(0, 2).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate font-semibold text-slate-900">
+                                  {entry.name}
+                                </span>
+                                {entry.role && (
+                                  <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
+                                    {entry.role}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
+                                <span>
+                                  {tr(lang, 'งานค้าง', 'Open')} {entry.openCount} / {entry.totalCount}
+                                </span>
+                                {entry.overdueCount > 0 && (
+                                  <span className="rounded bg-rose-50 px-1.5 py-0.2 font-semibold text-rose-600 border border-rose-200">
+                                    {tr(lang, 'เลยกำหนด', 'Overdue')} {entry.overdueCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void copyText(url, linkKey)}
+                              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                copiedKey === linkKey
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400'
+                              }`}
+                            >
+                              {copiedKey === linkKey ? (
+                                <>
+                                  <Check className="h-3 w-3" />
+                                  {tr(lang, 'คัดลอกแล้ว', 'Copied')}
+                                </>
+                              ) : (
+                                <>
+                                  <Link2 className="h-3 w-3" />
+                                  {tr(lang, 'คัดลอกลิงก์', 'Copy Link')}
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyText(buildAssigneeShareMessage(entry, url), msgKey)
+                              }
+                              title={tr(
+                                lang,
+                                'คัดลอกข้อความสรุปพร้อมลิงก์ส่ง LINE / Teams',
+                                'Copy message with link for LINE / Teams'
+                              )}
+                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                                copiedKey === msgKey
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900'
+                              }`}
+                            >
+                              {copiedKey === msgKey ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <MessageSquareShare className="h-3 w-3" />
+                              )}
+                              <span className="hidden sm:inline">
+                                {copiedKey === msgKey
+                                  ? tr(lang, 'แล้ว', 'Done')
+                                  : tr(lang, 'ข้อความ', 'Message')}
+                              </span>
+                            </button>
+
+                            <a
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={tr(lang, 'เปิดดูหน้า My Tasks ของคนนี้', 'Open My Tasks view')}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-slate-400 hover:text-slate-900 transition"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               {/* Context-Aware Sharing Tips */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-[11px] text-slate-600 space-y-1.5">
                 <div className="flex items-center gap-1.5 font-semibold text-slate-900">
@@ -595,15 +929,13 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                 <div className="space-y-2">
                   {members.map((m) => {
                     const key = m.name.trim().toLowerCase();
-                    const ownedCount = tasks.filter(
-                      (t) =>
-                        t.owner.trim().toLowerCase() === key ||
-                        t.assignee.trim().toLowerCase() === key
-                    ).length;
+                    const ownedCount = tasks.filter((t) => matchesAssignee(t, key)).length;
+                    const memberUrl = buildAssigneeUrl(primaryLanBase, m.name);
+                    const memberLinkKey = `member_link_${m.id}`;
                     return (
                       <div
                         key={m.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
@@ -618,7 +950,7 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                                 {m.name}
                               </span>
                               {m.role && (
-                                <span className="rounded-full bg-[var(--theme-panel)] px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-accent)]">
+                                <span className="rounded-md bg-[var(--theme-panel)] px-2 py-0.5 text-[10px] font-semibold text-[var(--theme-accent)]">
                                   {m.role}
                                 </span>
                               )}
@@ -630,16 +962,50 @@ export const ShareTeamModal: React.FC<ShareTeamModalProps> = ({
                           </div>
                         </div>
 
-                        {!isReadOnly && (
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => void handleRemoveMember(m.id)}
-                            title={tr(lang, 'ลบออกจากทีม', 'Remove member')}
-                            className="rounded-full p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500 transition"
+                            onClick={() => void copyText(memberUrl, memberLinkKey)}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              copiedKey === memberLinkKey
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white hover:border-slate-400'
+                            }`}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            {copiedKey === memberLinkKey ? (
+                              <>
+                                <Check className="h-3 w-3" />
+                                {tr(lang, 'คัดลอกแล้ว', 'Copied')}
+                              </>
+                            ) : (
+                              <>
+                                <Link2 className="h-3 w-3" />
+                                {tr(lang, 'ลิงก์ My Tasks', 'My Tasks Link')}
+                              </>
+                            )}
                           </button>
-                        )}
+
+                          <a
+                            href={memberUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={tr(lang, 'เปิดดูหน้า My Tasks ของสมาชิกนี้', 'Open My Tasks view')}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-slate-400 hover:text-slate-900 transition"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+
+                          {!isReadOnly && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRemoveMember(m.id)}
+                              title={tr(lang, 'ลบออกจากทีม', 'Remove member')}
+                              className="rounded-md p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500 transition"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

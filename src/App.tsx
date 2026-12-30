@@ -185,33 +185,41 @@ export function App() {
   const [projects, setProjects] = useState<ProjectWithStats[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [bundle, setBundle] = useState<ProjectDetailBundle | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+  const urlParams = (() => {
     try {
-      const tab = new URLSearchParams(window.location.search).get('tab');
-      if (
-        tab === 'overview' ||
-        tab === 'mytasks' ||
-        tab === 'inbox' ||
-        tab === 'tasks' ||
-        tab === 'documents' ||
-        tab === 'guidelines' ||
-        tab === 'ai' ||
-        tab === 'portfolio'
-      ) {
-        return tab;
-      }
+      const sp = new URLSearchParams(window.location.search);
+      return {
+        tab: sp.get('tab')?.trim() || '',
+        project: sp.get('project')?.trim() || '',
+        assignee: sp.get('assignee')?.trim() || '',
+        mode: sp.get('mode')?.trim() || '',
+      };
     } catch {
-      // ignore
-    }
-    return 'overview';
-  });
-  const urlReadOnly = (() => {
-    try {
-      return new URLSearchParams(window.location.search).get('mode') === 'readonly';
-    } catch {
-      return false;
+      return { tab: '', project: '', assignee: '', mode: '' };
     }
   })();
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    const tab = urlParams.tab;
+    if (
+      tab === 'overview' ||
+      tab === 'mytasks' ||
+      tab === 'inbox' ||
+      tab === 'tasks' ||
+      tab === 'documents' ||
+      tab === 'guidelines' ||
+      tab === 'ai' ||
+      tab === 'portfolio'
+    ) {
+      return tab;
+    }
+    if (urlParams.assignee) return 'mytasks';
+    return 'overview';
+  });
+  const urlReadOnly = urlParams.mode === 'readonly';
+  const urlAssigneeRef = useRef<string>(urlParams.assignee);
+  const [isSharedAssigneeView, setIsSharedAssigneeView] = useState<boolean>(
+    Boolean(urlParams.assignee)
+  );
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
     user: null,
     hasUsers: false,
@@ -312,6 +320,7 @@ export function App() {
   const [allTasks, setAllTasks] = useState<CrossProjectTask[]>([]);
   const [savedTemplates, setSavedTemplates] = useState<ProjectTemplate[]>([]);
   const [myName, setMyName] = useState<string>(() => {
+    if (urlParams.assignee) return urlParams.assignee;
     try {
       return window.localStorage.getItem('pm_my_name') ?? '';
     } catch {
@@ -320,8 +329,23 @@ export function App() {
   });
   const handleChangeMyName = (name: string) => {
     setMyName(name);
+    if (!urlAssigneeRef.current) {
+      try {
+        window.localStorage.setItem('pm_my_name', name);
+      } catch {
+        // ignore
+      }
+    }
+  };
+  const handleClearSharedAssigneeView = () => {
+    urlAssigneeRef.current = '';
+    setIsSharedAssigneeView(false);
     try {
-      window.localStorage.setItem('pm_my_name', name);
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('assignee')) {
+        url.searchParams.delete('assignee');
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      }
     } catch {
       // ignore
     }
@@ -368,7 +392,7 @@ export function App() {
       ]);
       setDbPath(dbInfo.dbPath);
       setAuthStatus(auth);
-      if (auth.user?.displayName) {
+      if (auth.user?.displayName && !urlAssigneeRef.current) {
         setMyName(auth.user.displayName);
       }
 
@@ -2156,7 +2180,11 @@ export function App() {
               allTasks={allTasks}
               projects={projects}
               myName={myName}
+              isReadOnly={isReadOnly}
+              initialProjectFilter={urlParams.tab === 'mytasks' || urlParams.assignee ? urlParams.project : ''}
+              isSharedAssigneeView={isSharedAssigneeView}
               onChangeMyName={handleChangeMyName}
+              onClearSharedAssigneeView={handleClearSharedAssigneeView}
               onUpdateTask={handleUpdateTask}
               onCreateTask={handleCreateTask}
               onOpenProjectTask={(pid, tid) => void handleOpenProjectTask(pid, tid)}
@@ -2639,6 +2667,7 @@ export function App() {
         <ShareTeamModal
           lang={lang}
           bundle={bundle}
+          allTasks={allTasks}
           activeTab={activeTab}
           onlineCount={onlineCount}
           isReadOnly={isReadOnly}
@@ -2706,7 +2735,9 @@ export function App() {
           onClose={() => setShowAuthModal(false)}
           onAuthChanged={(next) => {
             setAuthStatus(next);
-            if (next.user?.displayName) handleChangeMyName(next.user.displayName);
+            if (next.user?.displayName && !urlAssigneeRef.current) {
+              handleChangeMyName(next.user.displayName);
+            }
             setLoading(true);
             void loadAll(selectedProjectId);
           }}

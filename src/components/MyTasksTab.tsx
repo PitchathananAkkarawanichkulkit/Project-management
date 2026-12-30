@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
   Diamond,
   ExternalLink,
   FolderKanban,
@@ -30,7 +31,11 @@ interface MyTasksTabProps {
   allTasks: CrossProjectTask[];
   projects: ProjectWithStats[];
   myName: string;
+  isReadOnly?: boolean;
+  initialProjectFilter?: string;
+  isSharedAssigneeView?: boolean;
   onChangeMyName: (name: string) => void;
+  onClearSharedAssigneeView?: () => void;
   onUpdateTask: (input: UpdateTaskInput) => Promise<void>;
   onCreateTask: (input: CreateTaskInput) => Promise<void>;
   onOpenProjectTask: (projectId: string, taskId: string) => void;
@@ -48,16 +53,33 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
   allTasks,
   projects,
   myName,
+  isReadOnly = false,
+  initialProjectFilter = '',
+  isSharedAssigneeView = false,
   onChangeMyName,
+  onClearSharedAssigneeView,
   onUpdateTask,
   onCreateTask,
   onOpenProjectTask,
 }) => {
   const [search, setSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState<string>('all');
+  const appliedInitialProjectRef = useRef(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({
     completed: true,
   });
+
+  useEffect(() => {
+    if (
+      !appliedInitialProjectRef.current &&
+      initialProjectFilter &&
+      projects.some((p) => p.id === initialProjectFilter)
+    ) {
+      setProjectFilter(initialProjectFilter);
+      appliedInitialProjectRef.current = true;
+    }
+  }, [initialProjectFilter, projects]);
 
   // Quick add inside My Tasks
   const [quickTitle, setQuickTitle] = useState('');
@@ -66,6 +88,31 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
     new Date().toISOString().slice(0, 10)
   );
   const [savingQuick, setSavingQuick] = useState(false);
+
+  const effectiveQuickProjectId =
+    projectFilter !== 'all' ? projectFilter : quickProjectId || projects[0]?.id || '';
+
+  const handleCopyCurrentLink = async () => {
+    const cleanName = myName.trim();
+    const params = new URLSearchParams();
+    params.set('tab', 'mytasks');
+    if (projectFilter !== 'all') params.set('project', projectFilter);
+    if (cleanName) params.set('assignee', cleanName);
+    if (isReadOnly) params.set('mode', 'readonly');
+    const url = `${window.location.origin}/?${params.toString()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 2000);
+  };
 
   const knownPeople = useMemo(() => {
     const map = new Map<string, string>();
@@ -76,7 +123,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
       }
     }
     for (const t of allTasks) {
-      for (const raw of [t.owner, t.assignee]) {
+      for (const raw of [t.owner, t.assignee, ...(t.subtasks ?? []).map((st) => st.owner)]) {
         const n = (raw || '').trim();
         if (n && !map.has(n.toLowerCase())) map.set(n.toLowerCase(), n);
       }
@@ -168,17 +215,19 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
 
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetProjectId = quickProjectId || projects[0]?.id;
-    if (!quickTitle.trim() || !targetProjectId || savingQuick) return;
+    const targetProjectId = effectiveQuickProjectId;
+    if (!quickTitle.trim() || !targetProjectId || savingQuick || isReadOnly) return;
     setSavingQuick(true);
     try {
       const prj = projects.find((p) => p.id === targetProjectId);
+      const ownerName = myName.trim();
       await onCreateTask({
         projectId: targetProjectId,
         title: quickTitle.trim(),
         phase: prj?.phase ?? prj?.customPhases[0]?.id ?? '',
         priority: 'medium',
-        owner: myName.trim(),
+        owner: ownerName,
+        assignee: ownerName,
         dueDate: quickDueDate,
       });
       setQuickTitle('');
@@ -186,6 +235,12 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
       setSavingQuick(false);
     }
   };
+
+  const activeProjectLabel = useMemo(() => {
+    if (projectFilter === 'all') return '';
+    const p = projects.find((item) => item.id === projectFilter);
+    return p ? `${p.name} (${p.code})` : '';
+  }, [projectFilter, projects]);
 
   const overdueCount = buckets[0].items.length;
   const todayCount = buckets[1].items.length;
@@ -230,14 +285,80 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
           {myName && (
             <button
               type="button"
-              onClick={() => onChangeMyName('')}
+              onClick={() => {
+                onChangeMyName('');
+                onClearSharedAssigneeView?.();
+              }}
               className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-500 hover:bg-slate-200"
             >
               {tr(lang, 'ดูทุกคน', 'All')}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => void handleCopyCurrentLink()}
+            title={tr(lang, 'คัดลอกลิงก์หน้า My Tasks นี้', 'Copy this My Tasks link')}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-100 transition"
+          >
+            {copiedLink ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-600" />
+                {tr(lang, 'คัดลอกแล้ว', 'Copied')}
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                {tr(lang, 'คัดลอกลิงก์', 'Copy Link')}
+              </>
+            )}
+          </button>
         </div>
       </div>
+
+      {/* Shared Assignee View Banner */}
+      {isSharedAssigneeView && myName.trim() && (
+        <div
+          style={{ borderColor: 'var(--theme-panel)', backgroundColor: 'var(--theme-panel)' }}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-slate-800">
+            <UserCheck className="h-4 w-4 shrink-0 text-[var(--theme-accent)]" />
+            <span>
+              {tr(lang, 'กำลังแสดงงานที่รับผิดชอบของ', 'Viewing assigned tasks for')}{' '}
+              <strong className="font-bold text-slate-900">{myName.trim()}</strong>
+              {activeProjectLabel ? (
+                <>
+                  {' · '}
+                  <span className="font-medium text-slate-600">{activeProjectLabel}</span>
+                </>
+              ) : (
+                <>
+                  {' · '}
+                  <span className="font-medium text-slate-600">
+                    {tr(lang, 'ทุกโปรเจ็ค', 'All Projects')}
+                  </span>
+                </>
+              )}
+              {isReadOnly && (
+                <span className="ml-2 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 border border-slate-200">
+                  {tr(lang, 'ดูอย่างเดียว', 'Read-Only')}
+                </span>
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onChangeMyName('');
+              setProjectFilter('all');
+              onClearSharedAssigneeView?.();
+            }}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition"
+          >
+            {tr(lang, 'แสดงงานทุกคน', 'Show Everyone')}
+          </button>
+        </div>
+      )}
 
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -300,7 +421,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
         </div>
 
         {/* Quick Add Task to Any Project */}
-        {projects.length > 0 && (
+        {projects.length > 0 && !isReadOnly && (
           <form
             onSubmit={(e) => void handleQuickAdd(e)}
             className="flex flex-wrap items-center gap-2 border-t border-[#F0EEF8] pt-2.5"
@@ -309,11 +430,19 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
             <input
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
-              placeholder={tr(lang, 'เพิ่มงานด่วนเข้าโปรเจ็ค...', 'Quick add a task to any project...')}
+              placeholder={
+                myName.trim()
+                  ? tr(
+                      lang,
+                      `เพิ่มงานด่วนมอบหมายให้ ${myName.trim()}...`,
+                      `Quick add a task assigned to ${myName.trim()}...`
+                    )
+                  : tr(lang, 'เพิ่มงานด่วนเข้าโปรเจ็ค...', 'Quick add a task to any project...')
+              }
               className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[var(--theme-sidebar)] focus:outline-none"
             />
             <select
-              value={quickProjectId || projects[0]?.id || ''}
+              value={effectiveQuickProjectId}
               onChange={(e) => setQuickProjectId(e.target.value)}
               className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
             >
@@ -380,6 +509,18 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                       const phaseName =
                         task.projectPhases.find((p) => p.id === task.phase)?.shortLabel ??
                         task.phase;
+                      const who = myName.trim().toLowerCase();
+                      const isDirectOwner =
+                        Boolean(who) &&
+                        (task.owner.trim().toLowerCase() === who ||
+                          task.assignee.trim().toLowerCase() === who);
+                      const matchedSubtasks = who
+                        ? (task.subtasks ?? []).filter(
+                            (st) => st.owner.trim().toLowerCase() === who
+                          )
+                        : [];
+                      const showSubtaskBadge = Boolean(who) && !isDirectOwner && matchedSubtasks.length > 0;
+                      const matchedSubDone = matchedSubtasks.filter((st) => st.isCompleted).length;
                       return (
                         <div
                           key={task.id}
@@ -388,6 +529,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                           <div className="flex min-w-0 flex-1 items-center gap-2.5">
                             <button
                               type="button"
+                              disabled={isReadOnly}
                               onClick={() =>
                                 void onUpdateTask({
                                   id: task.id,
@@ -399,7 +541,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                                 isDone
                                   ? 'border-emerald-500 bg-emerald-500 text-white'
                                   : 'border-slate-300 bg-white text-transparent hover:border-emerald-500 hover:text-emerald-500'
-                              }`}
+                              } ${isReadOnly ? 'cursor-default opacity-70' : ''}`}
                             >
                               <Check className="h-3 w-3 stroke-[3]" />
                             </button>
@@ -417,6 +559,12 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                             >
                               {task.title}
                             </button>
+
+                            {showSubtaskBadge && (
+                              <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                {tr(lang, 'งานย่อยของคุณ', 'Your subtasks')} {matchedSubDone}/{matchedSubtasks.length}
+                              </span>
+                            )}
 
                             <button
                               type="button"
@@ -440,6 +588,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
 
                             <select
                               value={task.status}
+                              disabled={isReadOnly}
                               onChange={(e) =>
                                 void onUpdateTask({
                                   id: task.id,
@@ -447,7 +596,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                                   actor: myName || 'Team',
                                 })
                               }
-                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 disabled:opacity-70"
                             >
                               <option value="todo">{statusLabel('todo', lang)}</option>
                               <option value="pending">{statusLabel('pending', lang)}</option>
@@ -459,6 +608,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                             <input
                               type="date"
                               value={task.dueDate || ''}
+                              disabled={isReadOnly}
                               onChange={(e) =>
                                 void onUpdateTask({
                                   id: task.id,
@@ -466,7 +616,7 @@ export const MyTasksTab: React.FC<MyTasksTabProps> = ({
                                   actor: myName || 'Team',
                                 })
                               }
-                              className="rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[11px] text-slate-600 hover:border-slate-200 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none"
+                              className="rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-[11px] text-slate-600 hover:border-slate-200 focus:border-[var(--theme-sidebar)] focus:bg-white focus:outline-none disabled:opacity-70"
                             />
 
                             <button
