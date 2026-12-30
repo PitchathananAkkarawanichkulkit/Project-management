@@ -266,6 +266,15 @@ export class PostgresProjectDatabase {
         password_hash TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
+
+      ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE guidelines ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE ai_messages ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE project_templates ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE users ENABLE ROW LEVEL SECURITY;
     `);
   }
 
